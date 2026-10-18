@@ -1,18 +1,59 @@
-
+# ==========================================
+# Java - Compiled files
+# ==========================================
 *.class
 *.jar
 *.war
+*.ear
 
-bin/
-out/
+# ==========================================
+# Maven - Build output
+# ==========================================
 target/
-build/
 
+# ==========================================
+# Eclipse IDE - Workspace and project files
+# ==========================================
+.metadata/
+.recommenders/
+.loadpath
+.project
+.classpath
+.settings/
+
+# ==========================================
+# IntelliJ IDEA
+# ==========================================
 .idea/
 *.iml
-.settings/
-.classpath
-.project
+out/
 
+# ==========================================
+# Visual Studio Code
+# ==========================================
+.vscode/
+
+# ==========================================
+# Logs and temporary files
+# ==========================================
+*.log
+*.tmp
+*.bak
+*~
+*.swp
+*.swo
+
+# ==========================================
+# Operating system files
+# ==========================================
 .DS_Store
 Thumbs.db
+Desktop.ini
+
+# ==========================================
+# Local environment and secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+local.properties
