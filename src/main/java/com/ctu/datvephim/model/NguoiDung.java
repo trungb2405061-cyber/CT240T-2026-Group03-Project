@@ -1,0 +1,139 @@
+package com.ctu.datvephim.model;
+
+import java.time.LocalDate;
+import java.util.Objects;
+
+public abstract class NguoiDung {
+    private final String id;
+    private String matKhauHash;
+    private TrangThaiTaiKhoan trangThaiTaiKhoan;
+    private String hoTen;
+    private String email;
+    private String soDienThoai;
+    private LocalDate ngaySinh;
+    private String diaChi;
+    private String gioiTinh;
+
+    protected NguoiDung(String id, String matKhauHash, TrangThaiTaiKhoan trangThaiTaiKhoan, String hoTen, String email, String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh) {
+        this.id = kiemTraChuoiBatBuoc(id, "ID");
+        this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
+        this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
+        this.hoTen = kiemTraChuoiBatBuoc(hoTen, "Ho ten");
+        this.email = kiemTraChuoiBatBuoc(email, "Email");
+        this.soDienThoai = soDienThoai;
+        this.ngaySinh = ngaySinh;
+        this.diaChi = diaChi;
+        this.gioiTinh = gioiTinh;
+    }
+
+    private static String kiemTraChuoiBatBuoc(String giaTri, String tenThuocTinh) {
+        if (giaTri == null || giaTri.isBlank()) {
+            throw new IllegalArgumentException(tenThuocTinh + " khong duoc de trong");
+        }
+        return giaTri.trim();
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getMatKhauHash() {
+        return matKhauHash;
+    }
+
+    public TrangThaiTaiKhoan getTrangThaiTaiKhoan() {
+        return trangThaiTaiKhoan;
+    }
+
+    public String getHoTen() {
+        return hoTen;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getSoDienThoai() {
+        return soDienThoai;
+    }
+
+    public LocalDate getNgaySinh() {
+        return ngaySinh;
+    }
+
+    public String getDiaChi() {
+        return diaChi;
+    }
+
+    public String getGioiTinh() {
+        return gioiTinh;
+    }
+
+    public void setTrangThaiTaiKhoan(TrangThaiTaiKhoan trangThaiTaiKhoan) {
+        this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
+    }
+
+    public void setHoTen(String hoTen) {
+        this.hoTen = kiemTraChuoiBatBuoc(hoTen, "Ho ten");
+    }
+
+    public void setEmail(String email) {
+        this.email = kiemTraChuoiBatBuoc(email, "Email");
+    }
+
+    public void setSoDienThoai(String soDienThoai) {
+        this.soDienThoai = soDienThoai;
+    }
+
+    public void setNgaySinh(LocalDate ngaySinh) {
+        this.ngaySinh = ngaySinh;
+    }
+
+    public void setDiaChi(String diaChi) {
+        this.diaChi = diaChi;
+    }
+
+    public void setGioiTinh(String gioiTinh) {
+        this.gioiTinh = gioiTinh;
+    }
+
+    public boolean isTaiKhoanHoatDong() {
+        return trangThaiTaiKhoan == TrangThaiTaiKhoan.HOAT_DONG;
+    }
+
+    public void khoaTaiKhoan() {
+        this.trangThaiTaiKhoan = TrangThaiTaiKhoan.TAM_KHOA;
+    }
+
+    public void kichHoatTaiKhoan() {
+        this.trangThaiTaiKhoan = TrangThaiTaiKhoan.HOAT_DONG;
+    }
+
+    public void capNhatMatKhauHash(String matKhauHash) {
+        this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
+    }
+
+    public abstract String getVaiTro();
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (obj == null || getClass() != obj.getClass()) {
+            return false;
+        }
+        NguoiDung nguoiDung = (NguoiDung) obj;
+        return id.equals(nguoiDung.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(getClass(), id);
+    }
+    
+    @Override
+    public String toString() {
+        return "NguoiDung{" + "id='" + id + '\'' + ", trangThaiTaiKhoan=" + trangThaiTaiKhoan + ", hoTen='" + hoTen + '\'' + ", email='" + email + '\'' + '}';
+    }
+}
