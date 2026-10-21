@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 public abstract class NguoiDung {
+	// Thuộc tính 
     private final String id;
     private String matKhauHash;
     private TrangThaiTaiKhoan trangThaiTaiKhoan;
@@ -14,10 +15,11 @@ public abstract class NguoiDung {
     private String diaChi;
     private String gioiTinh;
 
+    // Constructor
     protected NguoiDung(String id, String matKhauHash, TrangThaiTaiKhoan trangThaiTaiKhoan, String hoTen, String email, String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh) {
         this.id = kiemTraChuoiBatBuoc(id, "ID");
         this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
-        this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
+        this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null!");
         this.hoTen = kiemTraChuoiBatBuoc(hoTen, "Ho ten");
         this.email = kiemTraChuoiBatBuoc(email, "Email");
         this.soDienThoai = soDienThoai;
@@ -26,13 +28,14 @@ public abstract class NguoiDung {
         this.gioiTinh = gioiTinh;
     }
 
+    // Hàm kiểm tra dữ liệu hợp lệ
     private static String kiemTraChuoiBatBuoc(String giaTri, String tenThuocTinh) {
-        if (giaTri == null || giaTri.isBlank()) {
-            throw new IllegalArgumentException(tenThuocTinh + " khong duoc de trong");
-        }
+        if (giaTri == null || giaTri.isBlank())
+            throw new IllegalArgumentException(tenThuocTinh + " khong duoc de trong!");
         return giaTri.trim();
     }
 
+    // Getters
     public String getId() {
         return id;
     }
@@ -69,6 +72,7 @@ public abstract class NguoiDung {
         return gioiTinh;
     }
 
+    // Setters
     public void setTrangThaiTaiKhoan(TrangThaiTaiKhoan trangThaiTaiKhoan) {
         this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
     }
@@ -97,6 +101,7 @@ public abstract class NguoiDung {
         this.gioiTinh = gioiTinh;
     }
 
+    // Các phương thức nghiệp vụ
     public boolean isTaiKhoanHoatDong() {
         return trangThaiTaiKhoan == TrangThaiTaiKhoan.HOAT_DONG;
     }
@@ -113,6 +118,7 @@ public abstract class NguoiDung {
         this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
     }
 
+    // Abstract Method
     public abstract String getVaiTro();
 
     @Override
