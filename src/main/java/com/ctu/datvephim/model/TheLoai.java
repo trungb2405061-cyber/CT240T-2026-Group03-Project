@@ -1,3 +1,5 @@
+package com.ctu.datvephim.model;
+
 public class TheLoai {
     private String tenTheLoai;
 
