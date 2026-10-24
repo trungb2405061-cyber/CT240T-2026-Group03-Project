@@ -1,75 +1,90 @@
 package com.ctu.datvephim.model;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+
+import com.ctu.datvephim.util.ValidationUtils;
 
 public class PhongChieu {
-    private List<Ghe> danhSachGhe;
-    private String maPhong;
-    private String tenPhong;
-    private String trangThai;
-    private int sucChua;
-    public PhongChieu() {
-        this.danhSachGhe = new ArrayList<>();
-    }
-    public PhongChieu(List<Ghe> danhSachGhe, String maPhong, String tenPhong, String trangThai, int sucChua){
-        this.danhSachGhe = danhSachGhe;
-        this.maPhong = maPhong;
-        this. tenPhong = tenPhong;
-        this.trangThai = trangThai;
-        this.sucChua = sucChua;
+    private final String maPhongChieu;
+    private String tenPhongChieu;
+    private TrangThaiPhongChieu trangThai;
+    private final List<Ghe> danhSachGhe = new ArrayList<>();
+
+    public PhongChieu(String maPhongChieu, String tenPhongChieu, String loaiPhongChieu, TrangThaiPhongChieu trangThai) {
+        this.maPhongChieu = ValidationUtils.kiemTraChuoiBatBuoc(maPhongChieu, "Mã phòng chiếu");
+        this.tenPhongChieu = ValidationUtils.kiemTraChuoiBatBuoc(tenPhongChieu, "Tên phòng chiếu");
+        this.trangThai = Objects.requireNonNull(trangThai, "Trạng thái phòng chiếu không được null!");
     }
 
-    public List<Ghe> getDanhSachGhe() {
-        return danhSachGhe;
+    // Getters
+    public String getMaPhongChieu() {
+        return maPhongChieu;
     }
 
-    public void setDanhSachGhe(List<Ghe> danhSachGhe) {
-        this.danhSachGhe = danhSachGhe;
+    public String getTenPhongChieu() {
+        return tenPhongChieu;
     }
 
-    public String getMaPhong() {
-        return maPhong;
-    }
-
-    public void setMaPhong(String maPhong) {
-        this.maPhong = maPhong;
-    }
-
-    public String getTenPhong() {
-        return tenPhong;
-    }
-
-    public void setTenPhong(String tenPhong) {
-        this.tenPhong = tenPhong;
-    }
-
-    public String getTrangThai() {
+    public TrangThaiPhongChieu getTrangThai() {
         return trangThai;
     }
 
-    public void setTrangThai(String trangThai) {
-        this.trangThai = trangThai;
+    public List<Ghe> getDanhSachGhe() {
+        return Collections.unmodifiableList(new ArrayList<>(danhSachGhe));
     }
 
-    public int getSucChua() {
-        return sucChua;
+    public int getSoLuongGhe() {
+        return danhSachGhe.size();
     }
 
-    public void setSucChua(int sucChua) {
-        this.sucChua = sucChua;
+    // Kiểm tra trạng thái sử dụng
+    public boolean kiemTraPhongHoatDong() {
+        return trangThai == TrangThaiPhongChieu.HOAT_DONG;
     }
 
+    // Cập nhật tên phòng chiếu
+    public void capNhatThongTin(String tenPhongChieu) {
+        String tenMoi = ValidationUtils.kiemTraChuoiBatBuoc(tenPhongChieu, "Tên phòng chiếu");
+        this.tenPhongChieu = tenMoi;
+    }
+
+    // Cập nhật trạng thái
+    public void capNhatTrangThai(TrangThaiPhongChieu trangThai) {
+        this.trangThai = Objects.requireNonNull(trangThai, "Trạng thái phòng chiếu không được null!");
+    }
+
+    // Thêm ghế vào phòng
     public void themGhe(Ghe ghe) {
+        Objects.requireNonNull(ghe, "Ghế không được null!");
+        if (!this.equals(ghe.getPhongChieu())) 
+            throw new IllegalArgumentException("Ghế không thuộc phòng chiếu này!");        
+        boolean daTonTai = danhSachGhe.stream().anyMatch(gheHienTai -> gheHienTai.getMaGhe().equals(ghe.getMaGhe()));
+        if (daTonTai) 
+            throw new IllegalArgumentException("Mã ghế đã tồn tại trong phòng chiếu này!");
         danhSachGhe.add(ghe);
     }
 
-    public Ghe timGheTheoMa(String maGhe) {
-        for (Ghe ghe : danhSachGhe) {
-            if (ghe.getMaGhe().equals(maGhe)) {
-                return ghe;
-            }
-        }
-        return null; // Trả về null nếu không tìm thấy
+    // So sánh phòng chiếu theo mã
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) 
+            return true;
+        if (obj == null || getClass() != obj.getClass()) 
+            return false;       
+        PhongChieu other = (PhongChieu) obj;
+        return maPhongChieu.equals(other.maPhongChieu);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(maPhongChieu);
+    }
+
+    @Override
+    public String toString() {
+        return "PhongChieu{" + "maPhongChieu='" + maPhongChieu + '\'' + ", tenPhongChieu='" + tenPhongChieu + '\'' + ", trangThai=" + trangThai + ", soLuongGhe=" + getSoLuongGhe() + '}';
     }
 }
