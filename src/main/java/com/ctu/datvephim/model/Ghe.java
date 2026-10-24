@@ -1,32 +1,26 @@
 package com.ctu.datvephim.model;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.DoublePredicate;
+import java.util.Objects;
+
+import com.ctu.datvephim.util.ValidationUtils;
 
 public class Ghe {
-    private String maGhe;
-    private String soGhe;
-    private String loaiGhe;
+    private final String maGhe;
+    private final String soGhe;
+    private final PhongChieu phongChieu;
+    private LoaiGhe loaiGhe;
+    private BigDecimal phuPhi;
 
-    PhongChieu phongChieu;
-
-    private  Double phuPhi;
-
-    public Ghe(){
-
+    public Ghe(String maGhe, String soGhe, LoaiGhe loaiGhe, PhongChieu phongChieu, BigDecimal phuPhi) {
+        this.maGhe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
+        this.soGhe = ValidationUtils.kiemTraChuoiBatBuoc(soGhe, "Số ghế");
+        this.loaiGhe = Objects.requireNonNull(loaiGhe, "Loại ghế không được null!");
+        this.phongChieu = Objects.requireNonNull(phongChieu, "Phòng chiếu không được null!");
+        this.phuPhi = kiemTraPhuPhi(phuPhi);
     }
 
-    public Ghe(String maGhe, String soGhe, String loaiGhe, PhongChieu phongChieu, Double phuPhi) {
-        this.maGhe = maGhe;
-        this.soGhe = soGhe;
-        this.loaiGhe = loaiGhe;
-        this.phongChieu = phongChieu;
-        this.phuPhi = phuPhi;
-    }
-
+    // Getters
     public String getMaGhe() {
         return maGhe;
     }
@@ -35,38 +29,54 @@ public class Ghe {
         return soGhe;
     }
 
-    public String getLoaiGhe() {
+    public LoaiGhe getLoaiGhe() {
         return loaiGhe;
     }
 
-    public PhongChieu getPhongChieu(){
+    public PhongChieu getPhongChieu() {
         return phongChieu;
     }
 
-    public Double getPhuPhi(){
+    public BigDecimal getPhuPhi() {
         return phuPhi;
     }
-    public void capNhatLoaiGhe(String loaiMoi) {
-        this.loaiGhe = loaiMoi;
+
+    // Cập nhật loại ghế
+    public void capNhatLoaiGhe(LoaiGhe loaiMoi) {
+        this.loaiGhe = Objects.requireNonNull(loaiMoi, "Loại ghế không được null!");
     }
 
-    public void setMaGhe(String maGhe) {
-        this.maGhe = maGhe;
+    // Cập nhật phụ phí
+    public void capNhatPhuPhi(BigDecimal phuPhi) {
+        this.phuPhi = kiemTraPhuPhi(phuPhi);
     }
 
-    public void setSoGhe(String soGhe) {
-        this.soGhe = soGhe;
+    // Kiểm tra phụ phí
+    private static BigDecimal kiemTraPhuPhi(BigDecimal phuPhi) {
+        Objects.requireNonNull(phuPhi, "Phụ phí không được null!");
+        if (phuPhi.compareTo(BigDecimal.ZERO) < 0) 
+            throw new IllegalArgumentException("Phụ phí không được nhỏ hơn 0!");
+        return phuPhi;
     }
 
-    public void setLoaiGhe(String loaiGhe) {
-        this.loaiGhe = loaiGhe;
+    // So sánh ghế theo mã ghế
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) 
+            return true;       
+        if (obj == null || getClass() != obj.getClass()) 
+            return false;       
+        Ghe other = (Ghe) obj;
+        return maGhe.equals(other.maGhe);
     }
 
-    public void setPhongChieu(PhongChieu phongChieu) {
-        this.phongChieu = phongChieu;
+    @Override
+    public int hashCode() {
+        return Objects.hash(maGhe);
     }
 
-    public void setPhuPhi(Double phuPhi) {
-        this.phuPhi = phuPhi;
+    @Override
+    public String toString() {
+        return "Ghe{" + "maGhe='" + maGhe + '\'' + ", soGhe='" + soGhe + '\'' + ", loaiGhe=" + loaiGhe + ", phuPhi=" + phuPhi + '}';
     }
 }
