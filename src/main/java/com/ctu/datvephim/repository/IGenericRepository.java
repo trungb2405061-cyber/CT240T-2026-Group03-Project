@@ -2,6 +2,10 @@ package com.ctu.datvephim.repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
+
+import com.ctu.datvephim.exception.DuplicateKeyException;
+import com.ctu.datvephim.exception.EntityNotFoundException;
 
 public interface IGenericRepository<T, ID> {
 	/** 
@@ -12,7 +16,7 @@ public interface IGenericRepository<T, ID> {
 	 * @throws IllegalArgumentException nếu id hoặc entity là null
 	 * @throws DuplicateKeyException nếu id đã tồn tại
 	 */
-	void save(ID id, T entity);
+	void save(ID id, T entity) throws DuplicateKeyException;
 	
 	/**
 	 * 2. Cập nhật 1 đối tượng đã tồn tại
@@ -22,7 +26,7 @@ public interface IGenericRepository<T, ID> {
 	 * @throws IllegalArgumentException nếu id hoặc entity là null
 	 * @throws EntityNotFoundException nếu không tìm thấy id
 	 */
-	void update(ID id, T entity);
+	void update(ID id, T entity) throws EntityNotFoundException;
 	
 	/**
 	 * 3. Tìm đối tượng theo mã
@@ -62,4 +66,13 @@ public interface IGenericRepository<T, ID> {
 	 * @return tổng số đối tượng
 	 */
 	long count();
+	
+	/**
+	 * 8. Tìm tất cả đối tượng thỏa mãn điều kiện truy vấn
+	 * 
+	 * @param dieuKien điều kiện dùng để lọc đối tượng
+	 * @return danh sách các đối tượng phù hợp, có thể rỗng
+	 * @throws NullPointerException nếu điều kiện bị null
+	 */
+	List<? extends T>findAllBy(Predicate<? super T> dieuKien);
 }
