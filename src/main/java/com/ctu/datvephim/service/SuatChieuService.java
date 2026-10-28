@@ -26,7 +26,7 @@ public class SuatChieuService {
 	}
 
 	// 1. Thêm suất chiếu mới
-	public void themSuatChieu(SuatChieu suatChieu) {
+	public void themSuatChieu(SuatChieu suatChieu) throws ValidationException, DuplicateKeyException, ScheduleConflictException {
 		if(suatChieu == null)
 			throw new ValidationException("Thông tin suất chiếu không được null!");
 		String maSuat = ValidationUtils.kiemTraChuoiBatBuoc(suatChieu.getMaSuatChieu(), "Mã suất chiếu");
@@ -42,10 +42,10 @@ public class SuatChieuService {
 	}
 
 	// 2. Tìm suất chiếu theo mã
-	public SuatChieu timSuatChieuTheoMa(String maSuatChieu) {
+	public SuatChieu timSuatChieuTheoMa(String maSuatChieu) throws EntityNotFoundException {
 		String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maSuatChieu, "Mã suất chiếu");
-		return suatChieuRepository.findById(maHopLe)
-				.orElseThrow(() -> new EntityNotFoundException("Không tìm thấy suất chiếu có mã: " + maHopLe));
+		return suatChieuRepository.findById(maHopLe).orElseThrow(() -> 
+			new EntityNotFoundException("Không tìm thấy suất chiếu có mã: " + maHopLe));
 	}
 
 	// 3. Lấy tất cả suất chiếu
@@ -83,7 +83,7 @@ public class SuatChieuService {
 	}
 
 	// 7. Cập nhật thời gian suất chiếu (kiểm tra trùng lịch, bỏ qua chính nó)
-	public void capNhatThoiGian(String maSuatChieu, LocalDateTime batDau, LocalDateTime ketThuc) {
+	public void capNhatThoiGian(String maSuatChieu, LocalDateTime batDau, LocalDateTime ketThuc) throws EntityNotFoundException, ValidationException, ScheduleConflictException {
 		SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
 		kiemTraChoPhepSua(suat);
 		if(batDau == null || ketThuc == null)
@@ -97,7 +97,7 @@ public class SuatChieuService {
 	}
 
 	// 8. Cập nhật giá vé cơ bản
-	public void capNhatGiaVeCoBan(String maSuatChieu, BigDecimal giaMoi) {
+	public void capNhatGiaVeCoBan(String maSuatChieu, BigDecimal giaMoi) throws EntityNotFoundException, ValidationException {
 		SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
 		kiemTraChoPhepSua(suat);
 		try {
@@ -109,7 +109,7 @@ public class SuatChieuService {
 	}
 
 	// 9. Đổi phòng chiếu (phòng mới phải hoạt động và không trùng lịch)
-	public void doiPhongChieu(String maSuatChieu, PhongChieu phongMoi) {
+	public void doiPhongChieu(String maSuatChieu, PhongChieu phongMoi) throws EntityNotFoundException, ValidationException, ScheduleConflictException {
 		if(phongMoi == null)
 			throw new ValidationException("Phòng chiếu không được null!");
 		SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
@@ -122,7 +122,7 @@ public class SuatChieuService {
 	}
 
 	// 10. Hủy suất chiếu nhưng không xóa dữ liệu
-	public void huySuatChieu(String maSuatChieu) {
+	public void huySuatChieu(String maSuatChieu) throws EntityNotFoundException, ValidationException {
 		SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
 		kiemTraChoPhepSua(suat);
 		suat.capNhatTrangThai(TrangThaiSuatChieu.DA_HUY);
@@ -130,7 +130,7 @@ public class SuatChieuService {
 	}
 
 	// 11. Cập nhật trạng thái (sắp chiếu -> đang chiếu -> đã kết thúc)
-	public void capNhatTrangThai(String maSuatChieu, TrangThaiSuatChieu trangThai) {
+	public void capNhatTrangThai(String maSuatChieu, TrangThaiSuatChieu trangThai) throws ValidationException, EntityNotFoundException {
 		if(trangThai == null)
 			throw new ValidationException("Trạng thái suất chiếu không được null!");
 		SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
@@ -148,13 +148,13 @@ public class SuatChieuService {
 	// ===== Hàm hỗ trợ =====
 
 	// Chỉ cho sửa/hủy khi suất chiếu còn ở trạng thái sắp chiếu
-	private void kiemTraChoPhepSua(SuatChieu suat) {
+	private void kiemTraChoPhepSua(SuatChieu suat) throws ValidationException {
 		if(suat.getTrangThai() != TrangThaiSuatChieu.SAP_CHIEU)
 			throw new ValidationException("Chỉ được thay đổi suất chiếu ở trạng thái sắp chiếu!");
 	}
 
 	// Thời gian suất chiếu phải đủ dài để chiếu hết phim
-	private void kiemTraThoiLuongPhim(SuatChieu suat, LocalDateTime batDau, LocalDateTime ketThuc) {
+	private void kiemTraThoiLuongPhim(SuatChieu suat, LocalDateTime batDau, LocalDateTime ketThuc) throws ValidationException {
 		long phutSuat = Duration.between(batDau, ketThuc).toMinutes();
 		int thoiLuongPhim = suat.getPhim().getThoiLuong();
 		if(phutSuat < thoiLuongPhim)
@@ -163,7 +163,7 @@ public class SuatChieuService {
 
 	// Hai khoảng thời gian giao nhau khi: batDau1 < ketThuc2 và batDau2 < ketThuc1
 	// Bỏ qua suất đã hủy và chính suất đang kiểm tra
-	private void kiemTraTrungLich(PhongChieu phong, LocalDateTime batDau, LocalDateTime ketThuc, String boQuaMaSuat) {
+	private void kiemTraTrungLich(PhongChieu phong, LocalDateTime batDau, LocalDateTime ketThuc, String boQuaMaSuat) throws ScheduleConflictException {
 		for(SuatChieu khac : suatChieuRepository.findAll()) {
 			if(khac.getMaSuatChieu().equals(boQuaMaSuat))
 				continue;

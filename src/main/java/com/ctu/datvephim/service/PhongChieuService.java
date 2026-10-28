@@ -22,7 +22,7 @@ public class PhongChieuService {
 	}
 
 	// 1. Thêm phòng chiếu mới
-	public void themPhongChieu(PhongChieu phongChieu) {
+	public void themPhongChieu(PhongChieu phongChieu) throws ValidationException, DuplicateKeyException {
 		if(phongChieu == null)
 			throw new ValidationException("Thông tin phòng chiếu không được null!");
 		String maPhong = ValidationUtils.kiemTraChuoiBatBuoc(phongChieu.getMaPhongChieu(), "Mã phòng chiếu");
@@ -32,10 +32,9 @@ public class PhongChieuService {
 	}
 
 	// 2. Tìm phòng chiếu theo mã
-	public PhongChieu timPhongChieuTheoMa(String maPhongChieu) {
+	public PhongChieu timPhongChieuTheoMa(String maPhongChieu) throws EntityNotFoundException {
 		String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhongChieu, "Mã phòng chiếu");
-		return phongChieuRepository.findById(maHopLe)
-				.orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phòng chiếu có mã: " + maHopLe));
+		return phongChieuRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phòng chiếu có mã: " + maHopLe));
 	}
 
 	// 3. Lấy tất cả phòng chiếu
@@ -53,14 +52,14 @@ public class PhongChieuService {
 	}
 
 	// 5. Cập nhật tên phòng chiếu
-	public void capNhatTenPhongChieu(String maPhongChieu, String tenMoi) {
+	public void capNhatTenPhongChieu(String maPhongChieu, String tenMoi) throws EntityNotFoundException {
 		PhongChieu phong = timPhongChieuTheoMa(maPhongChieu);
 		phong.capNhatThongTin(tenMoi);
 		phongChieuRepository.update(phong.getMaPhongChieu(), phong);
 	}
 
 	// 6. Cập nhật trạng thái phòng chiếu (hoạt động / bảo trì / ngừng hoạt động)
-	public void capNhatTrangThai(String maPhongChieu, TrangThaiPhongChieu trangThai) {
+	public void capNhatTrangThai(String maPhongChieu, TrangThaiPhongChieu trangThai) throws ValidationException, EntityNotFoundException {
 		if(trangThai == null)
 			throw new ValidationException("Trạng thái phòng chiếu không được null!");
 		PhongChieu phong = timPhongChieuTheoMa(maPhongChieu);
@@ -69,15 +68,16 @@ public class PhongChieuService {
 	}
 
 	// 7. Ngừng hoạt động phòng chiếu nhưng không xóa dữ liệu
-	public void ngungHoatDong(String maPhongChieu) {
+	public void ngungHoatDong(String maPhongChieu) throws ValidationException, EntityNotFoundException {
 		capNhatTrangThai(maPhongChieu, TrangThaiPhongChieu.NGUNG_HOAT_DONG);
 	}
 
 	// 8. Thêm ghế vào phòng chiếu
-	public void themGhe(String maPhongChieu, Ghe ghe) {
+	public void themGhe(String maPhongChieu, Ghe ghe) throws ValidationException, EntityNotFoundException {
 		if(ghe == null)
 			throw new ValidationException("Thông tin ghế không được null!");
 		PhongChieu phong = timPhongChieuTheoMa(maPhongChieu);
+		
 		try {
 			phong.themGhe(ghe); // báo lỗi nếu ghế không thuộc phòng hoặc trùng mã ghế
 		} catch(IllegalArgumentException e) {
@@ -87,7 +87,7 @@ public class PhongChieuService {
 	}
 
 	// 9. Lấy danh sách ghế của phòng chiếu
-	public List<Ghe> layDanhSachGhe(String maPhongChieu) {
+	public List<Ghe> layDanhSachGhe(String maPhongChieu) throws EntityNotFoundException {
 		return timPhongChieuTheoMa(maPhongChieu).getDanhSachGhe();
 	}
 

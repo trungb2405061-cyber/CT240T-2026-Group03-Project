@@ -116,6 +116,6 @@ public class SuatChieu {
 
     @Override
     public String toString() {
-        return "SuatChieu{" + "maSuatChieu='" + maSuatChieu + '\'' + ", thoiGianBatDau=" + thoiGianBatDau + ", thoiGianKetThuc=" + thoiGianKetThuc + ", giaVe=" + giaVe + ", trangThai=" + trangThai + '}';
+        return "SuatChieu{" + "maSuatChieu='" + maSuatChieu + '\'' + ", thoiGianBatDau=" + thoiGianBatDau + ", thoiGianKetThuc=" + thoiGianKetThuc + ", giaVeCoBan=" + giaVeCoBan + ", trangThai=" + trangThai + '}';
     }
 }
