@@ -20,50 +20,44 @@ public class DanhGiaService {
     private final IGenericRepository<DanhGiaPhim, String> danhGiaRepository;
     private final IGenericRepository<Phim, String> phimRepository;
 
-    public DanhGiaService(IGenericRepository<DanhGiaPhim, String> danhGiaRepository,
-                          IGenericRepository<Phim, String> phimRepository) {
+    public DanhGiaService(IGenericRepository<DanhGiaPhim, String> danhGiaRepository, IGenericRepository<Phim, String> phimRepository) {
         this.danhGiaRepository = Objects.requireNonNull(danhGiaRepository, "Repository đánh giá không được null!");
         this.phimRepository = Objects.requireNonNull(phimRepository, "Repository phim không được null!");
     }
 
     // 1. Gửi đánh giá mới cho một phim
     // Quy tắc tạm dùng: một khách hàng chỉ đánh giá một lần cho mỗi phim.
-    public synchronized DanhGiaPhim guiDanhGia(KhachHang khachHang, String maPhim,
-                                                 int diem, String noiDung)
+    public synchronized DanhGiaPhim guiDanhGia(KhachHang khachHang, String maPhim, int diem, String noiDung)
             throws EntityNotFoundException, DuplicateKeyException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong())
             throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");
 
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhim, "Mã phim");
-        Phim phim = phimRepository.findById(maHopLe)
-                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim: " + maHopLe));
+        Phim phim = phimRepository.findById(maHopLe).orElseThrow(() -> 
+        		new EntityNotFoundException("Không tìm thấy phim: " + maHopLe));
 
-        for (DanhGiaPhim danhGia : danhGiaRepository.findAll()) {
-            if (danhGia.getPhim().getMaPhim().equals(maHopLe)
-                    && danhGia.getKhachHang().getId().equals(khachHang.getId()))
+        for (DanhGiaPhim danhGia : danhGiaRepository.findAll()) 
+            if (danhGia.getPhim().getMaPhim().equals(maHopLe) && danhGia.getKhachHang().getId().equals(khachHang.getId()))
                 throw new DuplicateKeyException("Khách hàng đã đánh giá phim này!");
-        }
 
         // Constructor của Model tự kiểm tra điểm từ 1 đến 5 và chuẩn hóa nội dung.
-        DanhGiaPhim danhGiaMoi = new DanhGiaPhim(UUID.randomUUID().toString(),
-                khachHang, phim, diem, noiDung, LocalDateTime.now());
+        DanhGiaPhim danhGiaMoi = new DanhGiaPhim(UUID.randomUUID().toString(), khachHang, phim, diem, noiDung, LocalDateTime.now());
         danhGiaRepository.save(danhGiaMoi.getMaDanhGia(), danhGiaMoi);
         capNhatThongKePhim(phim);
         return danhGiaMoi;
     }
 
     // 2. Cập nhật đánh giá do chính khách hàng đã gửi
-    public synchronized void capNhatDanhGia(String maDanhGia, KhachHang khachHang,
-                                              int diem, String noiDung)
-            throws EntityNotFoundException, BookingNotAllowedException {
+    public synchronized void capNhatDanhGia(String maDanhGia, KhachHang khachHang, int diem, String noiDung) 
+    			throws EntityNotFoundException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong())
             throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");
 
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDanhGia, "Mã đánh giá");
-        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe)
-                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
+        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> 
+        		new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
 
         if (!danhGia.getKhachHang().getId().equals(khachHang.getId()))
             throw new BookingNotAllowedException("Khách hàng không có quyền sửa đánh giá này!");
@@ -75,17 +69,16 @@ public class DanhGiaService {
     }
 
     // 3. Lấy danh sách đánh giá của một phim, mới nhất trước
-    public List<DanhGiaPhim> layDanhGiaTheoPhim(String maPhim)
-            throws EntityNotFoundException {
+    public List<DanhGiaPhim> layDanhGiaTheoPhim(String maPhim) throws EntityNotFoundException {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhim, "Mã phim");
         if (!phimRepository.existsById(maHopLe))
             throw new EntityNotFoundException("Không tìm thấy phim: " + maHopLe);
 
         List<DanhGiaPhim> ketQua = new ArrayList<>();
-        for (DanhGiaPhim danhGia : danhGiaRepository.findAll()) {
+        for (DanhGiaPhim danhGia : danhGiaRepository.findAll()) 
             if (maHopLe.equals(danhGia.getPhim().getMaPhim()))
                 ketQua.add(danhGia);
-        }
+       
         ketQua.sort((a, b) -> b.getNgayDanhGia().compareTo(a.getNgayDanhGia()));
         return Collections.unmodifiableList(ketQua);
     }
