@@ -3,6 +3,16 @@ package com.ctu.datvephim.model;
 import java.time.LocalDate;
 import java.util.Objects;
 
+/**
+ * Lớp trừu tượng đại diện cho người dùng trong hệ thống đặt vé xem phim.
+ *
+ * Lớp lưu trữ các thông tin chung của người dùng như mã định danh, thông tin đăng nhập, họ tên, email, số điện thoại và trạng thái tài khoản.
+ *
+ * Các lớp con kế thừa NguoiDung để đại diện cho từng vai trò cụ thể trong hệ thống, chẳng hạn KhachHang và QuanLy.
+ *
+ * Mã định danh của người dùng không thay đổi sau khi khởi tạo.
+ * Các thông tin bắt buộc phải khác null và không được để trống.
+ */
 public abstract class NguoiDung {
 	// Thuộc tính 
     private final String id;
@@ -15,7 +25,23 @@ public abstract class NguoiDung {
     private String diaChi;
     private String gioiTinh;
 
-    // Constructor
+    /**
+     * Khởi tạo người dùng với các thông tin cơ bản.
+     *
+     * Các chuỗi bắt buộc gồm mã định danh, giá trị băm mật khẩu, họ tên và email sẽ được kiểm tra và loại bỏ khoảng trắng ở hai đầu.
+     *
+     * @param id mã định danh của người dùng
+     * @param matKhauHash giá trị băm mật khẩu
+     * @param trangThaiTaiKhoan trạng thái tài khoản
+     * @param hoTen họ tên người dùng
+     * @param email địa chỉ email của người dùng
+     * @param soDienThoai số điện thoại của người dùng
+     * @param ngaySinh ngày sinh của người dùng
+     * @param diaChi địa chỉ của người dùng
+     * @param gioiTinh giới tính của người dùng
+     * @throws IllegalArgumentException nếu mã định danh, giá trị băm mật khẩu, họ tên hoặc email là null hoặc chỉ chứa khoảng trắng
+     * @throws NullPointerException nếu trạng thái tài khoản là null
+     */
     protected NguoiDung(String id, String matKhauHash, TrangThaiTaiKhoan trangThaiTaiKhoan, String hoTen, String email, String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh) {
         this.id = kiemTraChuoiBatBuoc(id, "ID");
         this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
@@ -101,24 +127,54 @@ public abstract class NguoiDung {
         this.gioiTinh = gioiTinh;
     }
 
-    // Các phương thức nghiệp vụ
+    // ==================== CÁC PHƯƠNG THỨC NGHIỆP VỤ ====================
+    
+    /**
+     * Kiểm tra tài khoản có đang ở trạng thái hoạt động hay không.
+     *
+     * @return true nếu tài khoản có trạng thái HOAT_DONG, ngược lại trả về false
+     */
     public boolean isTaiKhoanHoatDong() {
         return trangThaiTaiKhoan == TrangThaiTaiKhoan.HOAT_DONG;
     }
 
+    /**
+     * Chuyển trạng thái tài khoản sang tạm khóa.
+     *
+     * Hậu điều kiện:
+     * - Trạng thái tài khoản được đặt thành TAM_KHOA.
+     */
     public void khoaTaiKhoan() {
         this.trangThaiTaiKhoan = TrangThaiTaiKhoan.TAM_KHOA;
     }
 
+    /**
+     * Chuyển trạng thái tài khoản sang hoạt động.
+     *
+     * Hậu điều kiện:
+     * - Trạng thái tài khoản được đặt thành HOAT_DONG.
+     */
     public void kichHoatTaiKhoan() {
         this.trangThaiTaiKhoan = TrangThaiTaiKhoan.HOAT_DONG;
     }
 
+    /**
+     * Cập nhật giá trị băm mật khẩu của người dùng.
+     *
+     * @param matKhauHash giá trị băm mật khẩu mới
+     * @throws IllegalArgumentException nếu giá trị truyền vào là null hoặc chỉ chứa khoảng trắng
+     */
     public void capNhatMatKhauHash(String matKhauHash) {
         this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
     }
 
-    // Abstract Method
+    /**
+     * Lấy vai trò của người dùng trong hệ thống.
+     *
+     * Các lớp con phải triển khai phương thức này để xác định vai trò tương ứng với loại người dùng.
+     *
+     * @return tên hoặc mã vai trò của người dùng theo quy ước được triển khai trong lớp con
+     */
     public abstract String getVaiTro();
 
     @Override
