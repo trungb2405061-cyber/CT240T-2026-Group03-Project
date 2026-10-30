@@ -32,8 +32,7 @@ public interface IGenericRepository<T, ID> {
 	 * 3. Tìm đối tượng theo mã
 	 * 
 	 * @param id mã định danh cần tìm
-	 * @return Optional chứa đối tượng nếu tìm thấy,
-	 *         Optional.empty() nếu không tìm thấy
+	 * @return Optional chứa đối tượng nếu tìm thấy, Optional.empty() nếu không tìm thấy
 	 */
 	Optional<T> findById(ID id);
 	
