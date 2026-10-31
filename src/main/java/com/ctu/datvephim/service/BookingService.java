@@ -109,81 +109,83 @@ public class BookingService {
             throw new BookingNotAllowedException("Phim không còn được kinh doanh!");
         
         // Kiểm tra danh sách ghế và tránh chọn trùng.
-        Set<String> maGheDaChon = new HashSet<>();
-        List<Ghe> gheDaChon = new ArrayList<>();
 
-        for (String maGhe : danhSachMaGhe) {
-            String maGheHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
+		Set<String> maGheDaChon = new HashSet<>();
+		List<Ghe> gheDaChon = new ArrayList<>();
+		
+		for (String maGhe : danhSachMaGhe) {
+		    String maGheHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
+		
+		    if (!maGheDaChon.add(maGheHopLe)) {
+		        throw new IllegalArgumentException("Ghế bị chọn trùng: " + maGheHopLe);
+		    }
+		
+		    Ghe ghe = timGheTrongPhong(suatChieu, maGheHopLe);
+		
+		    if (ghe == null) {
+		        throw new EntityNotFoundException("Không tìm thấy ghế trong phòng chiếu: " + maGheHopLe);
+		    }
+		
+		    if (!phongChieu.equals(ghe.getPhongChieu())) {
+		        throw new BookingNotAllowedException("Ghế không thuộc phòng của suất chiếu!");
+		    }
+		
+		    if (!gheConTrong(suatChieu, maGheHopLe)) {
+		        throw new SeatUnavailableException("Ghế đã được đặt: " + maGheHopLe);
+		    }
+		
+		    gheDaChon.add(ghe);
+		}
+		
+		// Tạo đơn và các vé trong bộ nhớ trước khi lưu Repository.
+		HoaDon hoaDon = new HoaDon(
+		    UUID.randomUUID().toString(),
+		    thoiDiemDat,
+		    khachHang,
+		    TrangThaiHoaDon.CHUA_THANH_TOAN
+		);
+		
+		List<VeXemPhim> veMoi = new ArrayList<>();
+		
+		for (Ghe ghe : gheDaChon) {
+		    BigDecimal giaVe = suatChieu.getGiaVe().add(ghe.getPhuPhi());
+		
+		    VeXemPhim ve = new VeXemPhim(
+		        UUID.randomUUID().toString(),
+		        suatChieu,
+		        ghe,
+		        thoiDiemDat,
+		        khachHang,
+		        giaVe
+		    );
+		
+		    hoaDon.themVe(ve);
+		    veMoi.add(ve);
+		}
+		
+		// Lưu vé trước, sau đó lưu đơn.
+		List<String> maVeDaLuu = new ArrayList<>();
+		
+		try {
+		    for (VeXemPhim ve : veMoi) {
+		        veRepository.save(ve.getMaVe(), ve);
+		        maVeDaLuu.add(ve.getMaVe());
+		    }
+		
+		    hoaDonRepository.save(hoaDon.getMaHoaDon(), hoaDon);
+		
+		} catch (DuplicateKeyException e) {
+		    xoaCacVeDaLuu(maVeDaLuu);
+		    throw e;
+		
+		} catch (RuntimeException e) {
+		    xoaCacVeDaLuu(maVeDaLuu);
+		    throw e;
+		}
+		
+		return hoaDon;
+		}
 
-            if (!maGheDaChon.add(maGheHopLe)) {
-                throw new IllegalArgumentException("Ghế bị chọn trùng: " + maGheHopLe);
-            }
-
-            Ghe ghe = timGheTrongPhong(suatChieu, maGheHopLe);
-
-            if (ghe == null) {
-                throw new EntityNotFoundException("Không tìm thấy ghế trong phòng chiếu: " + maGheHopLe);
-            }
-
-            if (!phongChieu.equals(ghe.getPhongChieu())) {
-                throw new BookingNotAllowedException("Ghế không thuộc phòng của suất chiếu!");
-            }
-
-            if (!gheConTrong(suatChieu, maGheHopLe)) {
-                throw new SeatUnavailableException("Ghế đã được đặt: " + maGheHopLe);
-            }
-
-            gheDaChon.add(ghe);
-        }
-
-        // Tạo đơn và các vé trong bộ nhớ trước khi lưu Repository.
-        HoaDon hoaDon = new HoaDon(
-            UUID.randomUUID().toString(),
-            thoiDiemDat,
-            khachHang,
-            TrangThaiHoaDon.CHUA_THANH_TOAN
-        );
-
-        List<VeXemPhim> veMoi = new ArrayList<>();
-
-        for (Ghe ghe : gheDaChon) {
-            BigDecimal giaVe = suatChieu.getGiaVe().add(ghe.getPhuPhi());
-
-            VeXemPhim ve = new VeXemPhim(
-                UUID.randomUUID().toString(),
-                suatChieu,
-                ghe,
-                thoiDiemDat,
-                khachHang,
-                giaVe
-            );
-
-            hoaDon.themVe(ve);
-            veMoi.add(ve);
-        }
-
-        // Lưu vé trước, sau đó lưu đơn.
-        List<String> maVeDaLuu = new ArrayList<>();
-
-        try {
-            for (VeXemPhim ve : veMoi) {
-                veRepository.save(ve.getMaVe(), ve);
-                maVeDaLuu.add(ve.getMaVe());
-            }
-
-            hoaDonRepository.save(hoaDon.getMaHoaDon(), hoaDon);
-
-        } catch (DuplicateKeyException e) {
-            xoaCacVeDaLuu(maVeDaLuu);
-            throw e;
-
-        } catch (RuntimeException e) {
-            xoaCacVeDaLuu(maVeDaLuu);
-            throw e;
-        }
-
-        return hoaDon;
-        }
 
     /**
      * 2. Kiểm tra ghế còn trống trong một suất chiếu.
