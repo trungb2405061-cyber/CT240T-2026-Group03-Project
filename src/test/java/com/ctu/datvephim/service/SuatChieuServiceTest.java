@@ -1,0 +1,1573 @@
+package com.ctu.datvephim.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import com.ctu.datvephim.exception.DuplicateKeyException;
+import com.ctu.datvephim.exception.EntityNotFoundException;
+import com.ctu.datvephim.exception.ScheduleConflictException;
+import com.ctu.datvephim.exception.ValidationException;
+import com.ctu.datvephim.model.Phim;
+import com.ctu.datvephim.model.PhongChieu;
+import com.ctu.datvephim.model.SuatChieu;
+import com.ctu.datvephim.model.TrangThaiPhongChieu;
+import com.ctu.datvephim.model.TrangThaiSuatChieu;
+import com.ctu.datvephim.model.VeXemPhim;
+import com.ctu.datvephim.repository.IGenericRepository;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+@DisplayName("SuatChieuService Unit Test")
+class SuatChieuServiceTest {
+
+    @Mock
+    private IGenericRepository<SuatChieu, String> suatChieuRepository;
+    @Mock
+    private IGenericRepository<VeXemPhim, String> veRepository;
+
+    // Không dùng @InjectMocks: service có 2 Repository cùng kiểu IGenericRepository (khác tham số generic),
+    // Mockito tiêm theo kiểu nên có thể tiêm nhầm. Vì vậy khởi tạo thủ công trong setUp().
+    private SuatChieuService service;
+
+    private LocalDateTime batDau;   // ngày mai
+    private LocalDateTime ketThuc;  // batDau + 150 phút
+
+    @BeforeEach
+    void setUp() {
+        service = new SuatChieuService(suatChieuRepository, veRepository);
+        batDau = LocalDateTime.now().plusDays(1);
+        ketThuc = batDau.plusMinutes(150);
+    }
+
+    // ===================== HÀM HỖ TRỢ =====================
+
+    private Phim taoPhim(String ma, int thoiLuong, boolean dangKinhDoanh) {
+        Phim phim = mock(Phim.class);
+        when(phim.getMaPhim()).thenReturn(ma);
+        when(phim.getThoiLuong()).thenReturn(thoiLuong);
+        when(phim.isDangKinhDoanh()).thenReturn(dangKinhDoanh);
+        return phim;
+    }
+
+    private PhongChieu taoPhong(String ma, TrangThaiPhongChieu tt) {
+        PhongChieu phong = mock(PhongChieu.class);
+        when(phong.getMaPhongChieu()).thenReturn(ma);
+        when(phong.getTrangThai()).thenReturn(tt);
+        return phong;
+    }
+
+    private SuatChieu taoSuat(String ma, TrangThaiSuatChieu tt, PhongChieu phong, Phim phim,
+            LocalDateTime bd, LocalDateTime kt) {
+        SuatChieu s = mock(SuatChieu.class);
+        when(s.getMaSuatChieu()).thenReturn(ma);
+        when(s.getTrangThai()).thenReturn(tt);
+        when(s.getPhongChieu()).thenReturn(phong);
+        when(s.getPhim()).thenReturn(phim);
+        when(s.getThoiGianBatDau()).thenReturn(bd);
+        when(s.getThoiGianKetThuc()).thenReturn(kt);
+        return s;
+    }
+
+    /** Suất SAP_CHIEU, phòng P01 hoạt động, phim P001 120 phút, bắt đầu ngày mai, dài 150 phút. */
+    private SuatChieu suatHopLe(String ma) {
+        return taoSuat(ma, TrangThaiSuatChieu.SAP_CHIEU,
+                taoPhong("P01", TrangThaiPhongChieu.HOAT_DONG), taoPhim("P001", 120, true), batDau, ketThuc);
+    }
+
+    private VeXemPhim taoVe(SuatChieu suat, boolean daDat) {
+        VeXemPhim ve = mock(VeXemPhim.class);
+        when(ve.getSuatChieu()).thenReturn(suat);
+        when(ve.kiemTraVeDaDat()).thenReturn(daDat);
+        return ve;
+    }
+
+    private void giaLapSuatTimThay(String ma, SuatChieu suat) {
+        doReturn(Optional.of(suat)).when(suatChieuRepository).findById(ma);
+    }
+
+    private void giaLapSuatKhongTimThay(String ma) {
+        doReturn(Optional.empty()).when(suatChieuRepository).findById(ma);
+    }
+
+    /** findAllBy của suất chiếu thực thi Predicate trên danh sách nguồn. */
+    private void giaLapSuatFindAllBy(List<SuatChieu> nguon) {
+        doAnswer(inv -> {
+            Predicate<SuatChieu> p = inv.getArgument(0);
+            return nguon.stream().filter(p).collect(Collectors.toList());
+        }).when(suatChieuRepository).findAllBy(ArgumentMatchers.<Predicate<? super SuatChieu>>any());
+    }
+
+    /** findAllBy của vé thực thi Predicate trên danh sách nguồn. */
+    private void giaLapVeFindAllBy(List<VeXemPhim> nguon) {
+        doAnswer(inv -> {
+            Predicate<VeXemPhim> p = inv.getArgument(0);
+            return nguon.stream().filter(p).collect(Collectors.toList());
+        }).when(veRepository).findAllBy(ArgumentMatchers.<Predicate<? super VeXemPhim>>any());
+    }
+
+    private void khongCoVe() {
+        giaLapVeFindAllBy(new ArrayList<>());
+    }
+
+    private void khongCoSuatKhac() {
+        giaLapSuatFindAllBy(new ArrayList<>());
+    }
+
+    // ===================== 0. CONSTRUCTOR =====================
+
+    @Test
+    @DisplayName("0.1 Hai Repository hợp lệ")
+    void testConstructor_HopLe_KhoiTaoThanhCong() {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertNotNull(new SuatChieuService(suatChieuRepository, veRepository));
+    }
+
+    @Test
+    @DisplayName("0.2 Repository suất chiếu null")
+    void testConstructor_SuatRepoNull_NemNullPointerException() {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(NullPointerException.class, () -> new SuatChieuService(null, veRepository));
+    }
+
+    @Test
+    @DisplayName("0.3 Repository vé null")
+    void testConstructor_VeRepoNull_NemNullPointerException() {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(NullPointerException.class, () -> new SuatChieuService(suatChieuRepository, null));
+    }
+
+    // ===================== 1. themSuatChieu() =====================
+
+    @Test
+    @DisplayName("1.1 Thêm suất chiếu hợp lệ")
+    void testThemSuatChieu_HopLe_GoiSaveMotLan() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suatChieuRepository.existsById("SC01")).thenReturn(false);
+        khongCoSuatKhac();
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, times(1)).save("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("1.2 Suất chiếu null")
+    void testThemSuatChieu_Null_NemValidationException() throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(null));
+
+        verify(suatChieuRepository, never()).existsById(anyString());
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("1.3 Mã suất chiếu null/rỗng/khoảng trắng")
+    void testThemSuatChieu_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe(ma);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).existsById(anyString());
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.4 Mã suất chiếu đã tồn tại")
+    void testThemSuatChieu_MaDaTonTai_NemDuplicateKeyException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suatChieuRepository.existsById("SC01")).thenReturn(true);
+
+        // Act & Assert
+        assertThrows(DuplicateKeyException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.5 Chưa gán phòng chiếu")
+    void testThemSuatChieu_PhongNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getPhongChieu()).thenReturn(null);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.6 Chưa có phim")
+    void testThemSuatChieu_PhimNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getPhim()).thenReturn(null);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.7 Phòng chiếu không hoạt động")
+    void testThemSuatChieu_PhongKhongHoatDong_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        PhongChieu phongMoi = taoPhong("P01", TrangThaiPhongChieu.NGUNG_HOAT_DONG);
+        when(suat.getPhongChieu()).thenReturn(phongMoi);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.8 Phim đã ngừng kinh doanh")
+    void testThemSuatChieu_PhimNgungKinhDoanh_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        Phim phimMoi = taoPhim("P001", 120, false);
+        when(suat.getPhim()).thenReturn(phimMoi);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DANG_CHIEU", "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("1.9 Trạng thái mới không phải SAP_CHIEU")
+    void testThemSuatChieu_TrangThaiKhongPhaiSapChieu_NemValidationException(TrangThaiSuatChieu tt) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.10 Thời gian bắt đầu null")
+    void testThemSuatChieu_BatDauNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianBatDau()).thenReturn(null);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.11 Thời gian bắt đầu không ở tương lai (biên)")
+    void testThemSuatChieu_BatDauQuaKhu_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianBatDau()).thenReturn(LocalDateTime.now().minusSeconds(1));
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.12 Thời gian kết thúc null")
+    void testThemSuatChieu_KetThucNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianKetThuc()).thenReturn(null);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.13 Thời gian kết thúc không sau bắt đầu (biên: bằng và trước)")
+    void testThemSuatChieu_KetThucKhongSauBatDau_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu bang = suatHopLe("SC01");
+        when(bang.getThoiGianKetThuc()).thenReturn(batDau);
+        SuatChieu truoc = suatHopLe("SC02");
+        when(truoc.getThoiGianKetThuc()).thenReturn(batDau.minusMinutes(1));
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(bang));
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(truoc));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.14 Thời lượng phim không hợp lệ")
+    void testThemSuatChieu_ThoiLuongPhimKhongHopLe_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu khong = suatHopLe("SC01");
+        Phim phimKhong = taoPhim("P001", 0, true);
+        when(khong.getPhim()).thenReturn(phimKhong);
+        SuatChieu am = suatHopLe("SC02");
+        Phim phimAm = taoPhim("P001", -10, true);
+        when(am.getPhim()).thenReturn(phimAm);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(khong));
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(am));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.15 Thời gian suất ngắn hơn thời lượng phim 1 phút (biên)")
+    void testThemSuatChieu_NganHonThoiLuongPhim_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianKetThuc()).thenReturn(batDau.plusMinutes(119));
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.16 Thời gian suất đúng bằng thời lượng phim (biên)")
+    void testThemSuatChieu_DungBangThoiLuongPhim_ThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianKetThuc()).thenReturn(batDau.plusMinutes(120));
+        khongCoSuatKhac();
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.themSuatChieu(suat));
+
+        verify(suatChieuRepository, times(1)).save("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("1.17 Phòng bị trùng lịch")
+    void testThemSuatChieu_TrungLich_NemScheduleConflictException() throws Exception {
+        // Arrange
+        SuatChieu moi = suatHopLe("SC01");
+        PhongChieu phong = moi.getPhongChieu();
+        SuatChieu cu = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phong, taoPhim("P002", 90, true),
+                batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(cu));
+
+        // Act & Assert
+        assertThrows(ScheduleConflictException.class, () -> service.themSuatChieu(moi));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("1.18 Suất khác sát giờ, không giao nhau (biên)")
+    void testThemSuatChieu_SuatSatGio_KhongTrungLich() throws Exception {
+        // Arrange
+        SuatChieu moi = suatHopLe("SC01");
+        PhongChieu phong = moi.getPhongChieu();
+        SuatChieu cu = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phong, taoPhim("P002", 90, true),
+                batDau.minusMinutes(120), batDau);
+        giaLapSuatFindAllBy(List.of(cu));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.themSuatChieu(moi));
+
+        verify(suatChieuRepository, times(1)).save("SC01", moi);
+    }
+
+    @Test
+    @DisplayName("1.19 Suất trùng giờ nhưng đã hủy")
+    void testThemSuatChieu_SuatTrungDaHuy_BoQua() throws Exception {
+        // Arrange
+        SuatChieu moi = suatHopLe("SC01");
+        PhongChieu phong = moi.getPhongChieu();
+        SuatChieu cu = taoSuat("SC02", TrangThaiSuatChieu.DA_HUY, phong, taoPhim("P002", 90, true),
+                batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(cu));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.themSuatChieu(moi));
+
+        verify(suatChieuRepository, times(1)).save("SC01", moi);
+    }
+
+    @Test
+    @DisplayName("1.20 Suất trùng giờ nhưng ở phòng khác")
+    void testThemSuatChieu_TrungGioPhongKhac_KhongTrungLich() throws Exception {
+        // Arrange
+        SuatChieu moi = suatHopLe("SC01");
+        PhongChieu phongKhac = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+        SuatChieu cu = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phongKhac, taoPhim("P002", 90, true),
+                batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(cu));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.themSuatChieu(moi));
+
+        verify(suatChieuRepository, times(1)).save("SC01", moi);
+    }
+
+    // ===================== 2. timSuatChieuTheoMa() =====================
+
+    @Test
+    @DisplayName("2.1 Tìm suất có mã tồn tại")
+    void testTimSuatChieuTheoMa_TonTai_TraVeSuat() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+
+        // Act & Assert
+        assertSame(suat, service.timSuatChieuTheoMa("SC01"));
+
+        verify(suatChieuRepository, never()).save(any(), any());
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("2.2 Tìm suất không tồn tại")
+    void testTimSuatChieuTheoMa_KhongTonTai_NemEntityNotFoundException() {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+
+        // Act & Assert
+        EntityNotFoundException ex = assertThrows(EntityNotFoundException.class,
+                () -> service.timSuatChieuTheoMa("SC99"));
+
+        assertTrue(ex.getMessage().contains("SC99"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("2.3 Mã null/rỗng/khoảng trắng")
+    void testTimSuatChieuTheoMa_MaKhongHopLe_NemValidationException(String ma) {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.timSuatChieuTheoMa(ma));
+
+        verify(suatChieuRepository, never()).findById(any());
+    }
+
+    // ===================== 3. layTatCaSuatChieu() =====================
+
+    @Test
+    @DisplayName("3.1 Repository có nhiều suất")
+    void testLayTatCaSuatChieu_CoNhieuSuat_TraDuSuat() {
+        // Arrange
+        SuatChieu s1 = suatHopLe("SC01");
+        SuatChieu s2 = suatHopLe("SC02");
+        doReturn(List.of(s1, s2)).when(suatChieuRepository).findAll();
+
+        // Act
+        List<SuatChieu> ketQua = service.layTatCaSuatChieu();
+
+        // Assert
+        assertEquals(2, ketQua.size());
+        assertTrue(ketQua.contains(s1) && ketQua.contains(s2));
+    }
+
+    @Test
+    @DisplayName("3.2 Repository không có suất")
+    void testLayTatCaSuatChieu_KhongCoSuat_TraDanhSachRong() {
+        // Arrange
+        doReturn(new ArrayList<SuatChieu>()).when(suatChieuRepository).findAll();
+
+        // Act & Assert
+        assertTrue(service.layTatCaSuatChieu().isEmpty());
+    }
+
+    @Test
+    @DisplayName("3.3 Danh sách kết quả không thể sửa")
+    void testLayTatCaSuatChieu_ThayDoiKetQua_NemUnsupportedOperationException() {
+        // Arrange
+        doReturn(List.of(suatHopLe("SC01"))).when(suatChieuRepository).findAll();
+
+        // Act
+        List<SuatChieu> ketQua = service.layTatCaSuatChieu();
+
+        // Assert
+        assertThrows(UnsupportedOperationException.class, () -> ketQua.add(suatHopLe("SC02")));
+        assertThrows(UnsupportedOperationException.class, ketQua::clear);
+    }
+
+    @Test
+    @DisplayName("3.4 Kết quả là bản sao độc lập với danh sách nguồn")
+    void testLayTatCaSuatChieu_NguonThayDoiSauKhiGoi_KetQuaKhongDoi() {
+        // Arrange
+        List<SuatChieu> nguon = new ArrayList<>(List.of(suatHopLe("SC01")));
+        doReturn(nguon).when(suatChieuRepository).findAll();
+
+        // Act
+        List<SuatChieu> ketQua = service.layTatCaSuatChieu();
+        nguon.add(suatHopLe("SC02"));
+
+        // Assert
+        assertEquals(1, ketQua.size());
+    }
+
+    // ===================== 4. laySuatChieuSapChieu() =====================
+
+    @Test
+    @DisplayName("4.1 Chỉ lấy suất SAP_CHIEU có bắt đầu ở tương lai")
+    void testLaySuatChieuSapChieu_HonHop_ChiTraSuatSapChieu() {
+        // Arrange
+        PhongChieu phong = taoPhong("P01", TrangThaiPhongChieu.HOAT_DONG);
+        Phim phim = taoPhim("P001", 120, true);
+        SuatChieu sap = taoSuat("SC01", TrangThaiSuatChieu.SAP_CHIEU, phong, phim, batDau, ketThuc);
+        SuatChieu dang = taoSuat("SC02", TrangThaiSuatChieu.DANG_CHIEU, phong, phim, batDau, ketThuc);
+        SuatChieu xong = taoSuat("SC03", TrangThaiSuatChieu.DA_KET_THUC, phong, phim, batDau, ketThuc);
+        SuatChieu huy = taoSuat("SC04", TrangThaiSuatChieu.DA_HUY, phong, phim, batDau, ketThuc);
+        giaLapSuatFindAllBy(List.of(sap, dang, xong, huy));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuSapChieu();
+
+        // Assert
+        assertEquals(1, ketQua.size());
+        assertSame(sap, ketQua.get(0));
+    }
+
+    @Test
+    @DisplayName("4.2 Suất SAP_CHIEU đã qua giờ bắt đầu (biên)")
+    void testLaySuatChieuSapChieu_DaQuaGio_BiLoai() {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianBatDau()).thenReturn(LocalDateTime.now().minusMinutes(1));
+        giaLapSuatFindAllBy(List.of(suat));
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuSapChieu().isEmpty());
+    }
+
+    @Test
+    @DisplayName("4.3 Suất có thời gian bắt đầu null")
+    void testLaySuatChieuSapChieu_BatDauNull_KhongLoiVaBiLoai() {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getThoiGianBatDau()).thenReturn(null);
+        giaLapSuatFindAllBy(List.of(suat));
+
+        // Act
+        List<SuatChieu> ketQua = assertDoesNotThrow(() -> service.laySuatChieuSapChieu());
+
+        // Assert
+        assertTrue(ketQua.isEmpty());
+    }
+
+    @Test
+    @DisplayName("4.4 Repository không có suất")
+    void testLaySuatChieuSapChieu_KhongCoSuat_TraDanhSachRong() {
+        // Arrange
+        khongCoSuatKhac();
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuSapChieu().isEmpty());
+    }
+
+    @Test
+    @DisplayName("4.5 Danh sách kết quả không thể sửa")
+    void testLaySuatChieuSapChieu_ThayDoiKetQua_NemUnsupportedOperationException() {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuSapChieu();
+
+        // Assert
+        assertThrows(UnsupportedOperationException.class, () -> ketQua.add(suatHopLe("SC02")));
+    }
+
+    // ===================== 5. laySuatChieuTheoPhim() =====================
+
+    @Test
+    @DisplayName("5.1 Nhiều suất của cùng một phim")
+    void testLaySuatChieuTheoPhim_NhieuSuat_ChiTraSuatCuaPhim() throws Exception {
+        // Arrange
+        PhongChieu phong = taoPhong("P01", TrangThaiPhongChieu.HOAT_DONG);
+        Phim p1 = taoPhim("P001", 120, true);
+        Phim p2 = taoPhim("P002", 100, true);
+        SuatChieu s1 = taoSuat("SC01", TrangThaiSuatChieu.SAP_CHIEU, phong, p1, batDau, ketThuc);
+        SuatChieu s2 = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phong, p1, batDau, ketThuc);
+        SuatChieu s3 = taoSuat("SC03", TrangThaiSuatChieu.SAP_CHIEU, phong, p2, batDau, ketThuc);
+        giaLapSuatFindAllBy(List.of(s1, s2, s3));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhim("P001");
+
+        // Assert
+        assertEquals(2, ketQua.size());
+        assertTrue(ketQua.contains(s1) && ketQua.contains(s2));
+    }
+
+    @Test
+    @DisplayName("5.2 Phim không có suất")
+    void testLaySuatChieuTheoPhim_KhongCoSuat_TraDanhSachRong() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuTheoPhim("P999").isEmpty());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("5.3 Mã phim null/rỗng/khoảng trắng")
+    void testLaySuatChieuTheoPhim_MaKhongHopLe_NemValidationException(String ma) {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.laySuatChieuTheoPhim(ma));
+
+        verify(suatChieuRepository, never()).findAllBy(ArgumentMatchers.<Predicate<? super SuatChieu>>any());
+    }
+
+    @Test
+    @DisplayName("5.4 Suất có phim null trong dữ liệu")
+    void testLaySuatChieuTheoPhim_PhimNull_KhongLoiVaBiLoai() throws Exception {
+        // Arrange
+        SuatChieu khongPhim = suatHopLe("SC01");
+        when(khongPhim.getPhim()).thenReturn(null);
+        SuatChieu coPhim = suatHopLe("SC02");
+        giaLapSuatFindAllBy(List.of(khongPhim, coPhim));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhim("P001");
+
+        // Assert
+        assertEquals(1, ketQua.size());
+        assertSame(coPhim, ketQua.get(0));
+    }
+
+    @Test
+    @DisplayName("5.5 Khác chữ hoa/thường (biên)")
+    void testLaySuatChieuTheoPhim_KhacHoaThuong_TraRong() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuTheoPhim("p001").isEmpty());
+    }
+
+    @Test
+    @DisplayName("5.6 Mã có khoảng trắng hai đầu")
+    void testLaySuatChieuTheoPhim_KhoangTrangHaiDau_TraSuatCuaPhim() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatFindAllBy(List.of(suat));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhim("  P001  ");
+
+        // Assert
+        assertEquals(1, ketQua.size());
+    }
+
+    @Test
+    @DisplayName("5.7 Danh sách kết quả không thể sửa")
+    void testLaySuatChieuTheoPhim_ThayDoiKetQua_NemUnsupportedOperationException() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhim("P001");
+
+        // Assert
+        assertThrows(UnsupportedOperationException.class, () -> ketQua.add(suatHopLe("SC02")));
+    }
+
+    // ===================== 6. laySuatChieuTheoPhong() =====================
+
+    @Test
+    @DisplayName("6.1 Nhiều suất của cùng một phòng")
+    void testLaySuatChieuTheoPhong_NhieuSuat_ChiTraSuatCuaPhong() throws Exception {
+        // Arrange
+        PhongChieu p1 = taoPhong("P01", TrangThaiPhongChieu.HOAT_DONG);
+        PhongChieu p2 = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+        Phim phim = taoPhim("P001", 120, true);
+        SuatChieu s1 = taoSuat("SC01", TrangThaiSuatChieu.SAP_CHIEU, p1, phim, batDau, ketThuc);
+        SuatChieu s2 = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, p1, phim, batDau, ketThuc);
+        SuatChieu s3 = taoSuat("SC03", TrangThaiSuatChieu.SAP_CHIEU, p2, phim, batDau, ketThuc);
+        giaLapSuatFindAllBy(List.of(s1, s2, s3));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhong("P01");
+
+        // Assert
+        assertEquals(2, ketQua.size());
+        assertTrue(ketQua.contains(s1) && ketQua.contains(s2));
+    }
+
+    @Test
+    @DisplayName("6.2 Phòng không có suất")
+    void testLaySuatChieuTheoPhong_KhongCoSuat_TraDanhSachRong() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuTheoPhong("P999").isEmpty());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("6.3 Mã phòng null/rỗng/khoảng trắng")
+    void testLaySuatChieuTheoPhong_MaKhongHopLe_NemValidationException(String ma) {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.laySuatChieuTheoPhong(ma));
+
+        verify(suatChieuRepository, never()).findAllBy(ArgumentMatchers.<Predicate<? super SuatChieu>>any());
+    }
+
+    @Test
+    @DisplayName("6.4 Suất có phòng null trong dữ liệu")
+    void testLaySuatChieuTheoPhong_PhongNull_KhongLoiVaBiLoai() throws Exception {
+        // Arrange
+        SuatChieu khongPhong = suatHopLe("SC01");
+        when(khongPhong.getPhongChieu()).thenReturn(null);
+        SuatChieu coPhong = suatHopLe("SC02");
+        giaLapSuatFindAllBy(List.of(khongPhong, coPhong));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhong("P01");
+
+        // Assert
+        assertEquals(1, ketQua.size());
+        assertSame(coPhong, ketQua.get(0));
+    }
+
+    @Test
+    @DisplayName("6.5 Khác chữ hoa/thường (biên)")
+    void testLaySuatChieuTheoPhong_KhacHoaThuong_TraRong() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act & Assert
+        assertTrue(service.laySuatChieuTheoPhong("p01").isEmpty());
+    }
+
+    @Test
+    @DisplayName("6.6 Mã có khoảng trắng hai đầu")
+    void testLaySuatChieuTheoPhong_KhoangTrangHaiDau_TraSuatCuaPhong() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act & Assert
+        assertEquals(1, service.laySuatChieuTheoPhong("  P01  ").size());
+    }
+
+    @Test
+    @DisplayName("6.7 Danh sách kết quả không thể sửa")
+    void testLaySuatChieuTheoPhong_ThayDoiKetQua_NemUnsupportedOperationException() throws Exception {
+        // Arrange
+        giaLapSuatFindAllBy(List.of(suatHopLe("SC01")));
+
+        // Act
+        List<SuatChieu> ketQua = service.laySuatChieuTheoPhong("P01");
+
+        // Assert
+        assertThrows(UnsupportedOperationException.class, () -> ketQua.add(suatHopLe("SC02")));
+    }
+
+    // ===================== 7. capNhatThoiGian() =====================
+
+    @Test
+    @DisplayName("7.1 Cập nhật thời gian hợp lệ")
+    void testCapNhatThoiGian_HopLe_CapNhatVaUpdate() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        khongCoSuatKhac();
+        LocalDateTime bd = batDau.plusDays(1);
+        LocalDateTime kt = bd.plusMinutes(150);
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatThoiGian("SC01", bd, kt));
+
+        verify(suat).capNhatThoiGian(bd, kt);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("7.2 Mã suất null/rỗng/khoảng trắng")
+    void testCapNhatThoiGian_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian(ma, batDau, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.3 Suất không tồn tại")
+    void testCapNhatThoiGian_KhongTonTai_NemEntityNotFoundException() throws Exception {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class, () -> service.capNhatThoiGian("SC99", batDau, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DANG_CHIEU", "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("7.4 Suất không còn SAP_CHIEU")
+    void testCapNhatThoiGian_KhongSapChieu_NemValidationException(TrangThaiSuatChieu tt) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+        giaLapSuatTimThay("SC01", suat);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(veRepository, never()).findAllBy(ArgumentMatchers.<Predicate<? super VeXemPhim>>any());
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.5 Suất đã có vé được đặt")
+    void testCapNhatThoiGian_DaCoVe_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        giaLapVeFindAllBy(List.of(taoVe(suat, true)));
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.6 Chỉ có vé đã hủy hoặc vé của suất khác")
+    void testCapNhatThoiGian_VeDaHuyHoacSuatKhac_KhongBiChan() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        SuatChieu suatKhac = suatHopLe("SC02");
+        giaLapSuatTimThay("SC01", suat);
+        giaLapVeFindAllBy(List.of(taoVe(suat, false), taoVe(suatKhac, true)));
+        khongCoSuatKhac();
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("7.7 Thời gian bắt đầu null")
+    void testCapNhatThoiGian_BatDauNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", null, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.8 Thời gian bắt đầu không ở tương lai")
+    void testCapNhatThoiGian_BatDauQuaKhu_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        LocalDateTime quaKhu = LocalDateTime.now().minusSeconds(1);
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatThoiGian("SC01", quaKhu, quaKhu.plusMinutes(150)));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.9 Suất chưa có phim")
+    void testCapNhatThoiGian_PhimNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getPhim()).thenReturn(null);
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.10 Thời gian kết thúc null")
+    void testCapNhatThoiGian_KetThucNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", batDau, null));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.11 Kết thúc không sau bắt đầu (biên: bằng và trước)")
+    void testCapNhatThoiGian_KetThucKhongSauBatDau_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatThoiGian("SC01", batDau, batDau));
+        assertThrows(ValidationException.class,
+                () -> service.capNhatThoiGian("SC01", batDau, batDau.minusMinutes(1)));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.12 Ngắn hơn thời lượng phim 1 phút (biên)")
+    void testCapNhatThoiGian_NganHonThoiLuongPhim_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatThoiGian("SC01", batDau, batDau.plusMinutes(119)));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.13 Đúng bằng thời lượng phim (biên)")
+    void testCapNhatThoiGian_DungBangThoiLuongPhim_ThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        khongCoSuatKhac();
+        LocalDateTime kt = batDau.plusMinutes(120);
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatThoiGian("SC01", batDau, kt));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("7.14 Khoảng thời gian mới trùng lịch")
+    void testCapNhatThoiGian_TrungLich_NemScheduleConflictException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        SuatChieu khac = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, suat.getPhongChieu(),
+                taoPhim("P002", 90, true), batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(khac));
+
+        // Act & Assert
+        assertThrows(ScheduleConflictException.class, () -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("7.15 Bỏ qua chính suất đang chỉnh sửa khi kiểm tra trùng lịch")
+    void testCapNhatThoiGian_ChinhSuatDangSua_KhongTinhLaTrung() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        giaLapSuatFindAllBy(List.of(suat));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatThoiGian("SC01", batDau, ketThuc));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    // ===================== 8. capNhatGiaVeCoBan() =====================
+
+    @Test
+    @DisplayName("8.1 Cập nhật giá hợp lệ")
+    void testCapNhatGiaVeCoBan_HopLe_CapNhatVaUpdate() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        BigDecimal gia = new BigDecimal("100000");
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatGiaVeCoBan("SC01", gia));
+
+        verify(suat).capNhatGiaVeCoBan(gia);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+        verifyNoInteractions(veRepository);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("8.2 Mã suất null/rỗng/khoảng trắng")
+    void testCapNhatGiaVeCoBan_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatGiaVeCoBan(ma, BigDecimal.TEN));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("8.3 Suất không tồn tại")
+    void testCapNhatGiaVeCoBan_KhongTonTai_NemEntityNotFoundException() throws Exception {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class, () -> service.capNhatGiaVeCoBan("SC99", BigDecimal.TEN));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DANG_CHIEU", "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("8.4 Suất không còn SAP_CHIEU")
+    void testCapNhatGiaVeCoBan_KhongSapChieu_NemValidationException(TrangThaiSuatChieu tt) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+        giaLapSuatTimThay("SC01", suat);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatGiaVeCoBan("SC01", BigDecimal.TEN));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("8.5 Giá mới null (NPE từ model → ValidationException)")
+    void testCapNhatGiaVeCoBan_GiaNull_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        doThrow(new NullPointerException("Giá null")).when(suat).capNhatGiaVeCoBan(null);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatGiaVeCoBan("SC01", null));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("8.6 Giá mới bằng 0 (biên)")
+    void testCapNhatGiaVeCoBan_GiaBangKhong_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        doThrow(new IllegalArgumentException("Giá phải > 0")).when(suat).capNhatGiaVeCoBan(BigDecimal.ZERO);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatGiaVeCoBan("SC01", BigDecimal.ZERO));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("8.7 Giá mới là số âm")
+    void testCapNhatGiaVeCoBan_GiaAm_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        BigDecimal am = new BigDecimal("-1");
+        doThrow(new IllegalArgumentException("Giá phải > 0")).when(suat).capNhatGiaVeCoBan(am);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatGiaVeCoBan("SC01", am));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("8.8 Giá dương nhỏ nhất 0.01 (biên)")
+    void testCapNhatGiaVeCoBan_GiaNhoNhatHopLe_ThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        BigDecimal gia = new BigDecimal("0.01");
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatGiaVeCoBan("SC01", gia));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    // ===================== 9. doiPhongChieu() =====================
+
+    @Test
+    @DisplayName("9.1 Đổi sang phòng hợp lệ")
+    void testDoiPhongChieu_HopLe_DoiVaUpdate() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        khongCoSuatKhac();
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suat).capNhatPhongChieu(phongMoi);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("9.2 Phòng mới null")
+    void testDoiPhongChieu_PhongNull_NemValidationException() throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.doiPhongChieu("SC01", null));
+
+        verify(suatChieuRepository, never()).findById(any());
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("9.3 Mã suất null/rỗng/khoảng trắng")
+    void testDoiPhongChieu_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.doiPhongChieu(ma, phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("9.4 Suất không tồn tại")
+    void testDoiPhongChieu_KhongTonTai_NemEntityNotFoundException() throws Exception {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class, () -> service.doiPhongChieu("SC99", phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DANG_CHIEU", "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("9.5 Suất không còn SAP_CHIEU")
+    void testDoiPhongChieu_KhongSapChieu_NemValidationException(TrangThaiSuatChieu tt) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+        giaLapSuatTimThay("SC01", suat);
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("9.6 Suất đã có vé được đặt")
+    void testDoiPhongChieu_DaCoVe_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        giaLapVeFindAllBy(List.of(taoVe(suat, true)));
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("9.7 Phòng mới không hoạt động")
+    void testDoiPhongChieu_PhongMoiKhongHoatDong_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.NGUNG_HOAT_DONG);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("9.8 Phòng mới bị trùng lịch")
+    void testDoiPhongChieu_PhongMoiTrungLich_NemScheduleConflictException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+        SuatChieu khac = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phongMoi, taoPhim("P002", 90, true),
+                batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(khac));
+
+        // Act & Assert
+        assertThrows(ScheduleConflictException.class, () -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("9.9 Phòng mới có suất sát giờ, không giao nhau (biên)")
+    void testDoiPhongChieu_SuatSatGio_DoiThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+        SuatChieu khac = taoSuat("SC02", TrangThaiSuatChieu.SAP_CHIEU, phongMoi, taoPhim("P002", 90, true),
+                batDau.minusMinutes(120), batDau);
+        giaLapSuatFindAllBy(List.of(khac));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("9.10 Phòng mới có suất trùng giờ nhưng đã hủy")
+    void testDoiPhongChieu_SuatTrungDaHuy_BoQua() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+        PhongChieu phongMoi = taoPhong("P02", TrangThaiPhongChieu.HOAT_DONG);
+        SuatChieu khac = taoSuat("SC02", TrangThaiSuatChieu.DA_HUY, phongMoi, taoPhim("P002", 90, true),
+                batDau.plusMinutes(30), batDau.plusMinutes(200));
+        giaLapSuatFindAllBy(List.of(khac));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.doiPhongChieu("SC01", phongMoi));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    // ===================== 10. huySuatChieu() =====================
+
+    @Test
+    @DisplayName("10.1 Hủy suất hợp lệ")
+    void testHuySuatChieu_HopLe_DoiTrangThaiVaKhongXoa() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        khongCoVe();
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.huySuatChieu("SC01"));
+
+        verify(suat).capNhatTrangThai(TrangThaiSuatChieu.DA_HUY);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+        verify(suatChieuRepository, never()).deleteById(any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("10.2 Mã suất null/rỗng/khoảng trắng")
+    void testHuySuatChieu_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.huySuatChieu(ma));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("10.3 Suất không tồn tại")
+    void testHuySuatChieu_KhongTonTai_NemEntityNotFoundException() throws Exception {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class, () -> service.huySuatChieu("SC99"));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DANG_CHIEU", "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("10.4 Suất không còn SAP_CHIEU")
+    void testHuySuatChieu_KhongSapChieu_NemValidationException(TrangThaiSuatChieu tt) throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+        giaLapSuatTimThay("SC01", suat);
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.huySuatChieu("SC01"));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("10.5 Suất đã có vé được đặt")
+    void testHuySuatChieu_DaCoVe_NemValidationException() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        giaLapSuatTimThay("SC01", suat);
+        giaLapVeFindAllBy(List.of(taoVe(suat, true)));
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.huySuatChieu("SC01"));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("10.6 Chỉ có vé đã hủy hoặc vé của suất khác")
+    void testHuySuatChieu_VeDaHuyHoacSuatKhac_HuyThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatHopLe("SC01");
+        SuatChieu suatKhac = suatHopLe("SC02");
+        giaLapSuatTimThay("SC01", suat);
+        giaLapVeFindAllBy(List.of(taoVe(suat, false), taoVe(suatKhac, true)));
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.huySuatChieu("SC01"));
+
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    // ===================== 11. capNhatTrangThai() =====================
+
+    private SuatChieu suatCoTrangThai(TrangThaiSuatChieu tt) {
+        SuatChieu suat = suatHopLe("SC01");
+        when(suat.getTrangThai()).thenReturn(tt);
+        giaLapSuatTimThay("SC01", suat);
+        return suat;
+    }
+
+    @Test
+    @DisplayName("11.1 SAP_CHIEU → DANG_CHIEU")
+    void testCapNhatTrangThai_SapChieuSangDangChieu_ThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatCoTrangThai(TrangThaiSuatChieu.SAP_CHIEU);
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DANG_CHIEU));
+
+        verify(suat).capNhatTrangThai(TrangThaiSuatChieu.DANG_CHIEU);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("11.2 DANG_CHIEU → DA_KET_THUC")
+    void testCapNhatTrangThai_DangChieuSangDaKetThuc_ThanhCong() throws Exception {
+        // Arrange
+        SuatChieu suat = suatCoTrangThai(TrangThaiSuatChieu.DANG_CHIEU);
+
+        // Act & Assert
+        assertDoesNotThrow(() -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DA_KET_THUC));
+
+        verify(suat).capNhatTrangThai(TrangThaiSuatChieu.DA_KET_THUC);
+        verify(suatChieuRepository, times(1)).update("SC01", suat);
+    }
+
+    @Test
+    @DisplayName("11.3 Trạng thái mới null")
+    void testCapNhatTrangThai_TrangThaiNull_NemValidationException() throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class, () -> service.capNhatTrangThai("SC01", null));
+
+        verify(suatChieuRepository, never()).findById(any());
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "   " })
+    @DisplayName("11.4 Mã suất null/rỗng/khoảng trắng")
+    void testCapNhatTrangThai_MaKhongHopLe_NemValidationException(String ma) throws Exception {
+        // Arrange: không cần chuẩn bị thêm dữ liệu
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatTrangThai(ma, TrangThaiSuatChieu.DANG_CHIEU));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("11.5 Suất không tồn tại")
+    void testCapNhatTrangThai_KhongTonTai_NemEntityNotFoundException() throws Exception {
+        // Arrange
+        giaLapSuatKhongTimThay("SC99");
+
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class,
+                () -> service.capNhatTrangThai("SC99", TrangThaiSuatChieu.DANG_CHIEU));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("11.6 Nhảy bước SAP_CHIEU → DA_KET_THUC")
+    void testCapNhatTrangThai_NhayBuoc_NemValidationException() throws Exception {
+        // Arrange
+        suatCoTrangThai(TrangThaiSuatChieu.SAP_CHIEU);
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DA_KET_THUC));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("11.7 Lùi trạng thái DANG_CHIEU → SAP_CHIEU")
+    void testCapNhatTrangThai_Lui_NemValidationException() throws Exception {
+        // Arrange
+        suatCoTrangThai(TrangThaiSuatChieu.DANG_CHIEU);
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.SAP_CHIEU));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("11.8 Chuyển sang DA_HUY bằng capNhatTrangThai()")
+    void testCapNhatTrangThai_SangDaHuy_NemValidationException() throws Exception {
+        // Arrange
+        suatCoTrangThai(TrangThaiSuatChieu.SAP_CHIEU);
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DA_HUY));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TrangThaiSuatChieu.class, names = { "DA_KET_THUC", "DA_HUY" })
+    @DisplayName("11.9 Từ DA_KET_THUC/DA_HUY sang trạng thái bất kỳ")
+    void testCapNhatTrangThai_TuTrangThaiKetThuc_NemValidationException(TrangThaiSuatChieu hienTai) throws Exception {
+        // Arrange
+        suatCoTrangThai(hienTai);
+
+        // Act & Assert
+        for (TrangThaiSuatChieu moi : TrangThaiSuatChieu.values()) {
+            assertThrows(ValidationException.class, () -> service.capNhatTrangThai("SC01", moi));
+        }
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("11.10 Chuyển sang đúng trạng thái hiện tại (biên)")
+    void testCapNhatTrangThai_CungTrangThai_NemValidationException() throws Exception {
+        // Arrange
+        suatCoTrangThai(TrangThaiSuatChieu.SAP_CHIEU);
+
+        // Act & Assert
+        assertThrows(ValidationException.class,
+                () -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.SAP_CHIEU));
+
+        verify(suatChieuRepository, never()).update(any(), any());
+    }
+
+    // ===================== 12. demSoLuongSuatChieu() =====================
+
+    @Test
+    @DisplayName("12.1 Repository có 5 suất")
+    void testDemSoLuongSuatChieu_CoNhieuSuat_TraVe5() {
+        // Arrange
+        when(suatChieuRepository.count()).thenReturn(5L);
+
+        // Act & Assert
+        assertEquals(5L, service.demSoLuongSuatChieu());
+    }
+
+    @Test
+    @DisplayName("12.2 Repository không có suất")
+    void testDemSoLuongSuatChieu_KhongCoSuat_TraVe0() {
+        // Arrange
+        when(suatChieuRepository.count()).thenReturn(0L);
+
+        // Act & Assert
+        assertEquals(0L, service.demSoLuongSuatChieu());
+    }
+}
