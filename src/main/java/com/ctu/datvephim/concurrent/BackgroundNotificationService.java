@@ -137,13 +137,14 @@ public class BackgroundNotificationService {
      * - Dịch vụ còn đang tiếp nhận tác vụ (chưa gọi dongLai()).
      *
      * Hậu điều kiện:
-     * - Tác vụ nằm trong hàng đợi chờ Worker xử lý. Nếu hàng đợi đầy, phương thức chờ đến khi có chỗ trống.
-     * - Có thể gửi tác vụ trước khi gọi khoiDong(); tác vụ sẽ được xử lý sau khi dịch vụ khởi động.
+     * - Nếu hàng đợi còn chỗ hoặc có chỗ trống trong thời gian chờ tối đa 1000 ms, tác vụ được đưa vào hàng đợi thành công.
+     * - Nếu hàng đợi vẫn đầy sau 1000 ms, tác vụ không được tiếp nhận và phương thức phát sinh IllegalStateException.
+     * - Nếu luồng gọi bị gián đoạn trong quá trình chờ, phương thức phát sinh InterruptedException.
      *
      * @param task tác vụ thông báo cần xử lý
      * @throws NullPointerException nếu tác vụ là null
-     * @throws IllegalStateException nếu dịch vụ đã đóng
-     * @throws InterruptedException nếu luồng gọi bị ngắt trong lúc chờ hàng đợi có chỗ trống
+     * @throws IllegalStateException nếu dịch vụ đã đóng hoặc hàng đợi vẫn đầy sau thời gian chờ tối đa 500 ms
+     * @throws InterruptedException nếu luồng gọi bị gián đoạn trong quá trình chờ đua tác vụ vào hàng đợi
      */
     public void guiThongBao(NotificationTask task) throws InterruptedException {
         Objects.requireNonNull(task, "Tác vụ thông báo không được null!");
@@ -152,7 +153,9 @@ public class BackgroundNotificationService {
         try {
             if (!dangNhanTacVu.get())
                 throw new IllegalStateException("Dịch vụ thông báo đã đóng, không nhận thêm tác vụ!");
-            hangDoi.put(task);
+            boolean daThem = hangDoi.offer(task, 1000, TimeUnit.MILLISECONDS);
+            if(!daThem)
+            		throw new IllegalStateException("Hàng đợi thông báo đã đầy, không thể tiếp nhận tác vụ!");
         } finally {
             soTacVuDangGui.decrementAndGet();
         }
