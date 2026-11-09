@@ -1,5 +1,7 @@
 package com.ctu.datvephim.service;
 
+import java.util.logging.Logger;
+import java.util.logging.Level;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -10,6 +12,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import com.ctu.datvephim.concurrent.BackgroundNotificationService;
+import com.ctu.datvephim.concurrent.NotificationTask;
+import com.ctu.datvephim.concurrent.NotificationType;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
 import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
@@ -30,31 +35,35 @@ import com.ctu.datvephim.util.ValidationUtils;
  * Xử lý nghiệp vụ đặt vé, kiểm tra ghế, tra cứu lịch sử và hủy đơn đặt vé xem phim.
  *
  * Dữ liệu được quản lý thông qua các Repository của suất chiếu, vé xem phim và đơn đặt vé.
+ * Sau khi đặt vé thành công, dịch vụ gửi một tác vụ thông báo đến hệ thống xử lý nền.
  */
 public class BookingService {
-
+	private static final Logger LOGGER = Logger.getLogger(BookingService.class.getName());
     private final IGenericRepository<HoaDon, String> hoaDonRepository;
     private final IGenericRepository<VeXemPhim, String> veRepository;
     private final IGenericRepository<SuatChieu, String> suatChieuRepository;
-
+    private final BackgroundNotificationService notificationService;
+    
     /**
      * Khởi tạo BookingService.
      *
      * Tiền điều kiện:
-     * - Các Repository được truyền vào không được null.
+     * - Các Repository và dịch vụ thông báo được truyền vào không được null.
      *
      * Hậu điều kiện:
-     * - BookingService được liên kết với ba Repository.
+     * - BookingService được liên kết với ba Repository và dịch vụ thông báo nền.
      *
      * @param hoaDonRepository Repository đơn đặt vé
      * @param veRepository Repository vé xem phim
      * @param suatChieuRepository Repository suất chiếu
+     * @param notificationService dịch vụ xử lý thông báo nền
      * @throws NullPointerException nếu một Repository là null
      */
-    public BookingService(IGenericRepository<HoaDon, String> hoaDonRepository, IGenericRepository<VeXemPhim, String> veRepository, IGenericRepository<SuatChieu, String> suatChieuRepository) {
+    public BookingService(IGenericRepository<HoaDon, String> hoaDonRepository, IGenericRepository<VeXemPhim, String> veRepository, IGenericRepository<SuatChieu, String> suatChieuRepository, BackgroundNotificationService notificationService) {
         this.hoaDonRepository = Objects.requireNonNull(hoaDonRepository, "Repository đơn đặt vé không được null!");
         this.veRepository = Objects.requireNonNull(veRepository, "Repository vé không được null!");
         this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository, "Repository suất chiếu không được null!");
+        this.notificationService = Objects.requireNonNull(notificationService, "Dịch vụ thông báo không được null!");
     }
 
     /**
@@ -71,6 +80,8 @@ public class BookingService {
      * - Nếu thành công, tạo một đơn và các vé tương ứng.
      * - Giá từng vé bằng giá suất chiếu cộng phụ phí ghế.
      * - Nếu lưu thất bại trong quá trình lưu vé hoặc đơn, các vé đã lưu trong lần đặt này được yêu cầu xóa khỏi Repository.
+     * - Sau khi lưu thành công, gửi yêu cầu thông báo vào dịch vụ xử lý nền.
+     * - Lỗi gửi thông báo không làm thay đổi kết quả nghiệp vụ đặt vé đã hoàn thành.
      *
      * @param khachHang khách hàng đặt vé
      * @param maSuatChieu mã suất chiếu
@@ -99,7 +110,6 @@ public class BookingService {
         if (suatChieu.getTrangThai() != TrangThaiSuatChieu.SAP_CHIEU) 
             throw new BookingNotAllowedException("Chỉ được đặt vé cho suất chiếu sắp diễn ra!");
         
-        
         PhongChieu phongChieu = suatChieu.getPhongChieu();
         if (phongChieu == null) 
             throw new BookingNotAllowedException("Suất chiếu chưa có phòng chiếu!");      
@@ -109,84 +119,72 @@ public class BookingService {
             throw new BookingNotAllowedException("Phim không còn được kinh doanh!");
         
         // Kiểm tra danh sách ghế và tránh chọn trùng.
-
 		Set<String> maGheDaChon = new HashSet<>();
 		List<Ghe> gheDaChon = new ArrayList<>();
 		
 		for (String maGhe : danhSachMaGhe) {
 		    String maGheHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
-		
-		    if (!maGheDaChon.add(maGheHopLe)) {
+		    if (!maGheDaChon.add(maGheHopLe)) 
 		        throw new IllegalArgumentException("Ghế bị chọn trùng: " + maGheHopLe);
-		    }
-		
 		    Ghe ghe = timGheTrongPhong(suatChieu, maGheHopLe);
-		
-		    if (ghe == null) {
+		    if (ghe == null) 
 		        throw new EntityNotFoundException("Không tìm thấy ghế trong phòng chiếu: " + maGheHopLe);
-		    }
-		
-		    if (!phongChieu.equals(ghe.getPhongChieu())) {
+		    if (!phongChieu.equals(ghe.getPhongChieu())) 
 		        throw new BookingNotAllowedException("Ghế không thuộc phòng của suất chiếu!");
-		    }
-		
-		    if (!gheConTrong(suatChieu, maGheHopLe)) {
+		    if (!gheConTrong(suatChieu, maGheHopLe)) 
 		        throw new SeatUnavailableException("Ghế đã được đặt: " + maGheHopLe);
-		    }
-		
 		    gheDaChon.add(ghe);
 		}
 		
 		// Tạo đơn và các vé trong bộ nhớ trước khi lưu Repository.
-		HoaDon hoaDon = new HoaDon(
-		    UUID.randomUUID().toString(),
-		    thoiDiemDat,
-		    khachHang,
-		    TrangThaiHoaDon.CHUA_THANH_TOAN
-		);
-		
+		HoaDon hoaDon = new HoaDon(UUID.randomUUID().toString(), thoiDiemDat, khachHang, TrangThaiHoaDon.CHUA_THANH_TOAN);
 		List<VeXemPhim> veMoi = new ArrayList<>();
-		
 		for (Ghe ghe : gheDaChon) {
 		    BigDecimal giaVe = suatChieu.getGiaVe().add(ghe.getPhuPhi());
-		
-		    VeXemPhim ve = new VeXemPhim(
-		        UUID.randomUUID().toString(),
-		        suatChieu,
-		        ghe,
-		        thoiDiemDat,
-		        khachHang,
-		        giaVe
-		    );
-		
+		    VeXemPhim ve = new VeXemPhim(UUID.randomUUID().toString(), suatChieu, ghe, thoiDiemDat, khachHang, giaVe);
 		    hoaDon.themVe(ve);
 		    veMoi.add(ve);
 		}
 		
 		// Lưu vé trước, sau đó lưu đơn.
 		List<String> maVeDaLuu = new ArrayList<>();
-		
 		try {
 		    for (VeXemPhim ve : veMoi) {
 		        veRepository.save(ve.getMaVe(), ve);
 		        maVeDaLuu.add(ve.getMaVe());
 		    }
-		
 		    hoaDonRepository.save(hoaDon.getMaHoaDon(), hoaDon);
-		
 		} catch (DuplicateKeyException e) {
 		    xoaCacVeDaLuu(maVeDaLuu);
 		    throw e;
-		
 		} catch (RuntimeException e) {
 		    xoaCacVeDaLuu(maVeDaLuu);
 		    throw e;
 		}
-		
+		// Chỉ gửi thông báo sau khi toàn bộ vé và hóa đơn đã lưu thành công
+		guiThongBaoDatVe(hoaDon, khachHang);
 		return hoaDon;
-		}
-
-
+    }
+    
+    /**
+     * 
+     */
+    private void guiThongBaoDatVe(HoaDon hoaDon, KhachHang khachHang) {
+	    	try {
+	    		String maHoaDon = hoaDon.getMaHoaDon();
+	        String noiDung = "Yêu cầu đặt vé của bạn đã được ghi nhận. " + "Mã hóa đơn: " + maHoaDon + ". Trạng thái hiện tại: Chưa thanh toán.";
+	        NotificationTask task = new NotificationTask(UUID.randomUUID().toString(), NotificationType.DAT_VE_THANH_CONG, maHoaDon, khachHang.getEmail(), noiDung);
+	        notificationService.guiThongBao(task);
+	    }catch (InterruptedException e) {
+	        // Khôi phục trạng thái interrupted của luồng hiện tại.
+	        Thread.currentThread().interrupt();
+	        LOGGER.log(Level.WARNING, "Đặt vé đã thành công nhưng luồng bị gián đoạn khi gửi thông báo cho hóa đơn {0}.", hoaDon.getMaHoaDon());
+	    }catch (RuntimeException e) {
+	        // Ghi nhận lỗi thông báo nhưng không làm đặt vé thất bại.
+	        LOGGER.log(Level.WARNING, "Đặt vé đã thành công nhưng không thể tạo hoặc gửi thông báo cho hóa đơn: " + hoaDon.getMaHoaDon(), e);
+	    }
+    }
+    
     /**
      * 2. Kiểm tra ghế còn trống trong một suất chiếu.
      *
@@ -195,8 +193,7 @@ public class BookingService {
      * - Suất chiếu và ghế tương ứng phải tồn tại.
      *
      * Hậu điều kiện:
-     * - Trả về true nếu chưa có vé đang được đặt cho ghế đó
-     *   trong suất chiếu.
+     * - Trả về true nếu chưa có vé đang được đặt cho ghế đó trong suất chiếu.
      * - Trả về false nếu đã có vé đang được đặt.
      *
      * @param maSuatChieu mã suất chiếu
@@ -282,13 +279,11 @@ public class BookingService {
             throw new BookingNotAllowedException("Khách hàng không có quyền hủy đơn này!");       
         if (hoaDon.getTrangThai() != TrangThaiHoaDon.CHUA_THANH_TOAN) 
             throw new BookingNotAllowedException("Chỉ được hủy đơn chưa thanh toán!");
-        
-        for (VeXemPhim ve : hoaDon.getDanhSachVe()) {
+        for (VeXemPhim ve : hoaDon.getDanhSachVe()) 
             if (ve.kiemTraVeDaDat()) {
                 ve.huyVe();
                 veRepository.update(ve.getMaVe(), ve);
-            }
-        }
+            } 
         hoaDon.capNhatTrangThai(TrangThaiHoaDon.DA_HUY);
         hoaDonRepository.update(hoaDon.getMaHoaDon(), hoaDon);
     }
@@ -297,13 +292,9 @@ public class BookingService {
     private Ghe timGheTrongPhong(SuatChieu suatChieu, String maGhe) {
         if (suatChieu.getPhongChieu() == null)
             return null;
-
-        for (Ghe ghe : suatChieu.getPhongChieu().getDanhSachGhe()) {
-            if (maGhe.equals(ghe.getMaGhe())) {
+        for (Ghe ghe : suatChieu.getPhongChieu().getDanhSachGhe()) 
+            if (maGhe.equals(ghe.getMaGhe())) 
                 return ghe;
-            }
-        }
-
         return null;
     }
 

@@ -11,14 +11,20 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import javax.management.Notification;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.ctu.datvephim.concurrent.BackgroundNotificationService;
+import com.ctu.datvephim.concurrent.NotificationTask;
+import com.ctu.datvephim.concurrent.NotificationType;
 import com.ctu.datvephim.exception.*;
 import com.ctu.datvephim.model.*;
 import com.ctu.datvephim.repository.IGenericRepository;
@@ -29,13 +35,19 @@ class BookingServiceTest {
     @Mock private IGenericRepository<HoaDon, String> hoaDonRepository;
     @Mock private IGenericRepository<VeXemPhim, String> veRepository;
     @Mock private IGenericRepository<SuatChieu, String> suatChieuRepository;
+    @Mock private BackgroundNotificationService notificationService;
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
         // Truyền đúng từng Mock Repository vào constructor.
         // Tránh nhầm Mock khi nhiều Repository có cùng kiểu IGenericRepository.
-        bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository);
+        bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService);
+    }
+    
+    @Test @DisplayName("Constructor - Dịch vụ thông báo null")
+    void constructor_NotificationServiceNull() throws Exception {
+    		assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, suatChieuRepository, null));
     }
 
     // ==================== PHƯƠNG THỨC HỖ TRỢ ====================
@@ -86,32 +98,33 @@ class BookingServiceTest {
     private void khongLuu() throws Exception {
         verify(veRepository, never()).save(anyString(), any());
         verify(hoaDonRepository, never()).save(anyString(), any());
+        verify(notificationService, never()).guiThongBao(any(NotificationTask.class));
     }
 
     // ==================== 0. CONSTRUCTOR ====================
-    @Test @DisplayName("Constructor - ba Repository hợp lệ")
+    @Test @DisplayName("Constructor - 3 Repository và dịch vụ thông báo hợp lệ")
     void constructor_HopLe() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertNotNull(new BookingService(hoaDonRepository, veRepository, suatChieuRepository));
+        assertNotNull(new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService));
     }
     @Test @DisplayName("Constructor - Repository hóa đơn null")
     void constructor_HoaDonNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(null, veRepository, suatChieuRepository));
+        assertThrows(NullPointerException.class, () -> new BookingService(null, veRepository, suatChieuRepository, notificationService));
     }
     @Test @DisplayName("Constructor - Repository vé null")
     void constructor_VeNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, null, suatChieuRepository));
+        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, null, suatChieuRepository, notificationService));
     }
     @Test @DisplayName("Constructor - Repository suất chiếu null")
     void constructor_SuatNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, null));
+        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, null, notificationService));
     }
 
     // ==================== 1. TẠO ĐƠN ĐẶT VÉ ====================
@@ -129,6 +142,7 @@ class BookingServiceTest {
         assertEquals(List.of("A1", "A2"), don.getDanhSachVe().stream().map(v -> v.getGhe().getMaGhe()).toList());
         verify(veRepository, times(2)).save(anyString(), any(VeXemPhim.class));
         verify(hoaDonRepository).save(eq(don.getMaHoaDon()), same(don));
+        verify(notificationService, times(1)).guiThongBao(any(NotificationTask.class));
     }
     @Test @DisplayName("Tạo đơn - khách hàng null")
     void taoDon_KhachNull() throws Exception {
@@ -330,8 +344,82 @@ class BookingServiceTest {
         SuatChieu s = mock(SuatChieu.class); when(s.getThoiGianBatDau()).thenReturn(LocalDateTime.now().minusNanos(1)); timSuat(s);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(BookingNotAllowedException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1"))); khongLuu();
+    }	
+    
+    // ==================== 1A. TÍCH HỢP YÊU CẦU THÔNG BÁO ====================
+    @Test @DisplayName("Đặt vé thành công - gửi đúng một yêu cầu thông báo")
+    void taoDon_ThanhCongGuiThongBao() throws Exception {
+        KhachHang kh = khach("KH01");
+        timSuat(suatCoGhe());
+        locVe(List.of());
+        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
+        assertNotNull(hoaDon);
+        verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
+        verify(notificationService, times(1)).guiThongBao(any(NotificationTask.class));
     }
 
+    @Test @DisplayName("Thông báo - đúng mã hóa đơn, email và loại thông báo")
+    void taoDon_ThongBaoChuaDungThongTin() throws Exception {
+        KhachHang kh = khach("KH01");
+        timSuat(suatCoGhe());
+        locVe(List.of());
+        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
+        ArgumentCaptor<NotificationTask> captor = ArgumentCaptor.forClass(NotificationTask.class);
+        verify(notificationService).guiThongBao(captor.capture());
+        NotificationTask task = captor.getValue();
+        assertNotNull(task.getMaTacVu());
+        assertEquals(hoaDon.getMaHoaDon(), task.getMaHoaDon());
+        assertEquals(kh.getEmail(), task.getEmailNguoiNhan());
+        assertEquals(NotificationType.DAT_VE_THANH_CONG, task.getLoaiThongBao());
+        assertTrue(task.getNoiDung().contains(hoaDon.getMaHoaDon()));
+        assertTrue(task.getNoiDung().contains("Chưa thanh toán"));
+    }
+
+    @Test @DisplayName("Đặt vé thất bại - không gửi thông báo xác nhận")
+    void taoDon_ThatBaiKhongGuiThongBao() throws Exception {
+        SuatChieu suatChieu = suatCoGhe();
+        timSuat(suatChieu);
+        locVe(List.of(ve("V01", suatChieu, "A1", khach("KH02"))));
+        assertThrows(SeatUnavailableException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1")));
+        verify(notificationService, never()).guiThongBao(any(NotificationTask.class));
+        verify(hoaDonRepository, never()).save(anyString(), any(HoaDon.class));
+    }
+
+    @Test @DisplayName("Lỗi RuntimeException khi gửi thông báo - đặt vé vẫn thành công")
+    void taoDon_LoiGuiThongBaoVanThanhCong() throws Exception {
+        KhachHang kh = khach("KH01");
+        timSuat(suatCoGhe());
+        locVe(List.of());
+        doThrow(new IllegalStateException("Hàng đợi thông báo không tiếp nhận được tác vụ"))
+                .when(notificationService).guiThongBao(any(NotificationTask.class));
+        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
+        assertNotNull(hoaDon);
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, hoaDon.getTrangThai());
+        verify(veRepository).save(anyString(), any(VeXemPhim.class));
+        verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
+        verify(notificationService).guiThongBao(any(NotificationTask.class));
+    }
+
+    @Test @DisplayName("Luồng bị gián đoạn khi gửi thông báo - đặt vé vẫn thành công")
+    void taoDon_GuiThongBaoBiGianDoanVanThanhCong() throws Exception {
+        Thread.interrupted();
+        try {
+            KhachHang kh = khach("KH01");
+            timSuat(suatCoGhe());
+            locVe(List.of());
+            doThrow(new InterruptedException("Luồng gửi thông báo bị gián đoạn")).when(notificationService).guiThongBao(any(NotificationTask.class));
+            HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
+            assertNotNull(hoaDon);
+            assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, hoaDon.getTrangThai());
+            assertTrue(Thread.currentThread().isInterrupted());
+            verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
+            verify(notificationService).guiThongBao(any(NotificationTask.class));
+        } finally {
+            // Xóa cờ interrupt để không ảnh hưởng các test chạy sau trên cùng thread.
+            Thread.interrupted();
+        }
+    }
+    
     // ==================== 2. KIỂM TRA GHẾ TRỐNG ====================
     @Test @DisplayName("Ghế còn trống")
     void gheTrong_ConTrong() throws Exception {
@@ -352,20 +440,15 @@ class BookingServiceTest {
         // Arrange
         SuatChieu suatChieu = suatCoGhe();
         timSuat(suatChieu);
-
         VeXemPhim ve = mock(VeXemPhim.class);
         Ghe ghe = mock(Ghe.class);
-
         when(ve.kiemTraVeDaDat()).thenReturn(true);
         when(ve.getSuatChieu()).thenReturn(suatChieu);
         when(ve.getGhe()).thenReturn(ghe);
         when(ghe.getMaGhe()).thenReturn("A2");
-
         locVe(List.of(ve));
-
         // Act
         boolean ketQua = bookingService.kiemTraGheTrong("SC01", "A1");
-
         // Assert
         assertTrue(ketQua);
     }
@@ -375,21 +458,14 @@ class BookingServiceTest {
         // Arrange
         SuatChieu suatChieu = suatCoGhe();
         timSuat(suatChieu);
-
         SuatChieu suatKhac = mock(SuatChieu.class);
         when(suatKhac.getMaSuatChieu()).thenReturn("SC02");
-
         VeXemPhim ve = mock(VeXemPhim.class);
         when(ve.kiemTraVeDaDat()).thenReturn(true);
         when(ve.getSuatChieu()).thenReturn(suatKhac);
-
         locVe(List.of(ve));
-
         // Act
-        boolean ketQua = bookingService.kiemTraGheTrong(
-            "SC01", "A1"
-        );
-
+        boolean ketQua = bookingService.kiemTraGheTrong("SC01", "A1");
         // Assert
         assertTrue(ketQua);
     }
