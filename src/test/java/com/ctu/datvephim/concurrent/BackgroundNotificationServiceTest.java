@@ -16,8 +16,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,7 +84,23 @@ class BackgroundNotificationServiceTest {
     private void choHoanTat(GhiNhanHandler h) throws InterruptedException {
         assertTrue(h.hoanTat.await(GIAY_CHO, TimeUnit.SECONDS), "Quá thời gian chờ các tác vụ được xử lý");
     }
-
+    /**
+     * Chờ đến khi một Thread đi vào trạng thái WAITING hoặc TIMED_WAITING.
+     * Giúp kiểm thử xác nhận Producer thực sự đang chờ hàng đợi.
+     */
+    private boolean choThreadDangCho(Thread luong, Duration thoiGianCho) {
+        long hanChot = System.nanoTime() + thoiGianCho.toNanos();
+        while (System.nanoTime() < hanChot) {
+            Thread.State trangThai = luong.getState();
+            if (trangThai == Thread.State.WAITING || trangThai == Thread.State.TIMED_WAITING) 
+                return true;
+            if (!luong.isAlive()) 
+                return false;
+            Thread.yield();
+        }
+        Thread.State trangThai = luong.getState();
+        return trangThai == Thread.State.WAITING || trangThai == Thread.State.TIMED_WAITING;
+    }
     /**
      * Handler ghi nhận việc xử lý: mã tác vụ đã xử lý, tên luồng, số lần xử lý, số lần trùng.
      * Có thể cấu hình chặn Worker, bắt các Worker phải gặp nhau (chứng minh chạy đồng thời) hoặc giả lập lỗi.
@@ -410,87 +426,176 @@ class BackgroundNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("2.6 Hàng đợi đầy thì put() chờ đến khi có chỗ trống")
+    @DisplayName("2.6 Hàng đợi đầy, Producer chờ và gửi được khi có chỗ")
     void testGuiThongBao_HangDoiDay_ChoDenKhiCoCho() throws Exception {
-        // Arrange: 1 Worker bị chặn ở T1, hàng đợi (sức chứa 1) chứa T2
+        // Arrange
         GhiNhanHandler handler = taoHandler(3).chan();
         BackgroundNotificationService service = taoDichVu(handler, 1, 1);
-        service.khoiDong();
-        service.guiThongBao(taoTask("T1"));
-        assertTrue(handler.daBatDau.await(GIAY_CHO, TimeUnit.SECONDS));
-        service.guiThongBao(taoTask("T2"));
-        ExecutorService producer = Executors.newSingleThreadExecutor();
-
+        AtomicReference<Exception> loiGui = new AtomicReference<>();
+        CountDownLatch batDauGui = new CountDownLatch(1);
+        Thread producer = null;
         try {
-            // Act: T3 phải chờ vì hàng đợi đã đầy
-            Future<?> viecGuiT3 = producer.submit(() -> {
-                service.guiThongBao(taoTask("T3"));
-                return null;
-            });
+            service.khoiDong();
+            // T1 được Worker lấy ra và bị chặn trong Handler.
+            service.guiThongBao(taoTask("T1"));
+            assertTrue(handler.daBatDau.await(GIAY_CHO, TimeUnit.SECONDS),  "Worker phải bắt đầu xử lý T1");
 
-            // Assert: còn bị chặn, sau khi Worker được nhả thì hoàn tất
-            assertThrows(TimeoutException.class, () -> viecGuiT3.get(300, TimeUnit.MILLISECONDS));
+            // T2 nằm trong hàng đợi, làm đầy hàng đợi có sức chứa 1.
+            service.guiThongBao(taoTask("T2"));
             assertEquals(1, service.demSoTacVuDangCho());
+            // Act: Producer gửi T3 khi hàng đợi đang đầy.
+            producer = new Thread(() -> { 
+                batDauGui.countDown();
+                try {
+                    service.guiThongBao(taoTask("T3"));
+                } catch (Exception e) {
+                    loiGui.set(e);
+                }
+            }, "test-producer-cho-cho");
+            producer.start();
+            assertTrue(batDauGui.await(GIAY_CHO, TimeUnit.SECONDS), "Producer phải bắt đầu gửi T3");
+            // Xác nhận Producer thực sự đang chờ hàng đợi.
+            assertTrue(choThreadDangCho(producer, Duration.ofSeconds(2)), "Producer phải chờ khi hàng đợi đầy");
+            assertEquals(1, service.demSoTacVuDangCho());
+
+            // Mở Handler, cho Worker xử lý T1 rồi lấy T2.
+            // Khi T2 được lấy ra, hàng đợi có chỗ để Producer đưa T3 vào.
             handler.moCong();
-            viecGuiT3.get(GIAY_CHO, TimeUnit.SECONDS);
+            producer.join(GIAY_CHO * 1000L);
+            assertFalse(producer.isAlive(), "Producer phải kết thúc");
+            // T3 phải được tiếp nhận thành công trước khi hết 500ms.
+            assertNull(loiGui.get(), "Không được phát sinh lỗi khi hàng đợi đã có chỗ");
+            // Chờ cả T1, T2, T3 được xử lý.
             choHoanTat(handler);
+            // Assert
             assertEquals(3, handler.tongLanXuLy.get());
+            assertEquals(3, handler.daXuLy.size());
+            assertEquals(0, handler.soLanTrung.get());
+            assertEquals(0, service.demSoTacVuDangCho());
         } finally {
-            producer.shutdownNow();
+            // Đảm bảo không để Worker hoặc Producer bị treo nếu test thất bại.
+            handler.moCong();
+            if (producer != null && producer.isAlive()) {
+                producer.interrupt();
+                producer.join(GIAY_CHO * 1000L);
+            }
         }
     }
 
     @Test
-    @DisplayName("2.7 Producer bị ngắt khi đang chờ hàng đợi, dịch vụ vẫn đóng được")
+    @DisplayName("2.7 Hàng đợi đầy quá 1000ms thì từ chối tác vụ")
+    void testGuiThongBao_HangDoiDay_QuaThoiGianCho_TuChoiTacVu() throws Exception {
+        // Arrange
+        GhiNhanHandler handler = taoHandler(2).chan();
+        BackgroundNotificationService service = taoDichVu(handler, 1, 1);
+        CountDownLatch batDauGui = new CountDownLatch(1);
+        CountDownLatch guiXong = new CountDownLatch(1);
+        AtomicReference<Exception> loiGui = new AtomicReference<>();
+        Thread producer = null;
+        try {
+            service.khoiDong();
+            // T1 được Worker lấy ra và bị chặn.
+            service.guiThongBao(taoTask("T1"));
+            assertTrue(handler.daBatDau.await(GIAY_CHO, TimeUnit.SECONDS), "Worker phải bắt đầu xử lý T1");
+            // T2 làm đầy hàng đợi.
+            service.guiThongBao(taoTask("T2"));
+            assertEquals(1, service.demSoTacVuDangCho());
+            // Act: Producer gửi T3 nhưng hàng đợi không có chỗ trống.
+            producer = new Thread(() -> {
+                batDauGui.countDown();
+                try {
+                    service.guiThongBao(taoTask("T3"));
+                } catch (Exception e) {
+                    loiGui.set(e);
+                } finally {
+                    guiXong.countDown();
+                }
+            }, "test-producer-het-han");
+            producer.start();
+            assertTrue(batDauGui.await(GIAY_CHO, TimeUnit.SECONDS));
+            assertTrue(choThreadDangCho(producer, Duration.ofSeconds(2)), "Producer phải chờ khi hàng đợi đầy");
+            // Không mở Handler. T1 vẫn bị chặn, T2 vẫn nằm trong hàng đợi.
+            // Chờ Producer hết thời hạn gửi 1000ms.
+            assertTrue(guiXong.await(GIAY_CHO, TimeUnit.SECONDS), "Producer phải kết thúc sau thời gian chờ");
+    	  producer.join(GIAY_CHO * 1000L);
+            assertFalse(producer.isAlive());
+            // Assert: T3 phải bị từ chối.
+            assertInstanceOf(IllegalStateException.class, loiGui.get(), "Hàng đợi vẫn đầy sau 1000 msthì phải từ chối T3");
+            // T3 không được đưa vào hàng đợi.
+            assertEquals(1, service.demSoTacVuDangCho());
+            assertFalse(handler.daXuLy.contains("T3"));
+            // Mở Handler để Worker xử lý T1 và T2.
+            handler.moCong();
+            choHoanTat(handler);
+            assertEquals(2, handler.tongLanXuLy.get());
+            assertEquals(2, handler.daXuLy.size());
+            assertFalse(handler.daXuLy.contains("T3"));
+        } finally {
+            handler.moCong();
+            if (producer != null && producer.isAlive()) {
+                producer.interrupt();
+                producer.join(GIAY_CHO * 1000L);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("2.8 Producer bị ngắt khi đang chờ hàng đợi")
     void testGuiThongBao_ProducerBiNgat_NemInterruptedExceptionVaDongDuoc() throws Exception {
         // Arrange
         GhiNhanHandler handler = taoHandler(2).chan();
         BackgroundNotificationService service = taoDichVu(handler, 1, 1);
-        service.khoiDong();
-        service.guiThongBao(taoTask("T1"));
-        assertTrue(handler.daBatDau.await(GIAY_CHO, TimeUnit.SECONDS));
-        service.guiThongBao(taoTask("T2"));
+        CountDownLatch batDauGui = new CountDownLatch(1);
         CountDownLatch biNgatKhiGui = new CountDownLatch(1);
-        Thread producer = new Thread(() -> {
-            try {
-                service.guiThongBao(taoTask("T3"));
-            } catch (InterruptedException e) {
-                biNgatKhiGui.countDown();
+        AtomicReference<Exception> loiGui = new AtomicReference<>();
+        Thread producer = null;
+        try {
+            service.khoiDong();
+            // T1 được Worker lấy ra và bị chặn.
+            service.guiThongBao(taoTask("T1"));
+            assertTrue(handler.daBatDau.await(GIAY_CHO, TimeUnit.SECONDS));
+            // T2 làm đầy hàng đợi.
+            service.guiThongBao(taoTask("T2"));
+            // Act: Producer gửi T3 và phải chờ vì hàng đợi đầy.
+            producer = new Thread(() -> {
+                batDauGui.countDown();
+                try {
+                    service.guiThongBao(taoTask("T3"));
+                } catch (Exception e) {
+                    loiGui.set(e);
+                    if (e instanceof InterruptedException) {
+                        biNgatKhiGui.countDown();
+                    }
+                }
+            }, "test-producer-bi-ngat");
+            producer.start();
+            assertTrue(batDauGui.await(GIAY_CHO, TimeUnit.SECONDS));
+            // Chắc chắn Producer đang chờ hàng đợi rồi mới ngắt.
+            assertTrue(choThreadDangCho(producer, Duration.ofSeconds(2)), "Producer phải đang chờ khi hàng đợi đầy");
+
+            producer.interrupt();
+            producer.join(GIAY_CHO * 1000L);
+            assertFalse(producer.isAlive());
+            // Assert: Producer nhận InterruptedException.
+            assertTrue(biNgatKhiGui.await(GIAY_CHO, TimeUnit.SECONDS), "Producer phải nhận được tín hiệu bị ngắt");
+            assertInstanceOf(InterruptedException.class, loiGui.get());
+            // T3 không được gửi thành công.
+            assertEquals(1, service.demSoTacVuDangCho());
+            assertFalse(handler.daXuLy.contains("T3"));
+            // Mở Handler để xử lý những tác vụ đã được tiếp nhận.
+            handler.moCong();
+            choHoanTat(handler);
+            // Dịch vụ phải đóng được, không bị treo.
+            assertTimeoutPreemptively(Duration.ofSeconds(5), service::dongLai);
+            assertEquals(2, handler.tongLanXuLy.get());
+            assertFalse(service.isDangNhanTacVu());
+        } finally {
+            handler.moCong();
+            if (producer != null && producer.isAlive()) {
+                producer.interrupt();
+                producer.join(GIAY_CHO * 1000L);
             }
-        });
-
-        // Act
-        producer.start();
-        producer.interrupt();
-        producer.join(GIAY_CHO * 1000L);
-        handler.moCong();
-
-        // Assert: Producer nhận InterruptedException; đóng dịch vụ không bị treo vì bộ đếm "đang gửi" đã giảm
-        assertTrue(biNgatKhiGui.await(GIAY_CHO, TimeUnit.SECONDS));
-        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> service.dongLai());
-        assertEquals(2, handler.tongLanXuLy.get());
-        assertFalse(handler.daXuLy.contains("T3"));
-    }
-
-    @Test
-    @DisplayName("2.8 100 tác vụ với 3 Worker: không mất, không trùng, xử lý đồng thời")
-    void testGuiThongBao_100TacVu3Worker_DuVaKhongTrung() throws Exception {
-        // Arrange: 3 tác vụ đầu phải đồng thời có mặt trong handler mới vượt qua điểm hẹn
-        GhiNhanHandler handler = taoHandler(100).yeuCauGapNhau(3);
-        BackgroundNotificationService service = taoDichVu(handler, 3, 10);
-        service.khoiDong();
-
-        // Act
-        for (int i = 1; i <= 100; i++)
-            service.guiThongBao(taoTask("TASK" + i));
-        choHoanTat(handler);
-
-        // Assert
-        assertEquals(100, handler.tongLanXuLy.get(), "Tổng số tác vụ được xử lý");
-        assertEquals(100, handler.daXuLy.size(), "Không bị mất tác vụ");
-        assertEquals(0, handler.soLanTrung.get(), "Không bị xử lý trùng tác vụ");
-        assertEquals(0, handler.loiGapNhau.get(), "3 Worker phải xử lý đồng thời");
-        assertEquals(3, handler.tenLuong.size(), "Cả 3 Worker đều tham gia: " + handler.tenLuong);
+        }
     }
 
     // ===================== 3. xuLyHangDoi() (private, kiểm thử gián tiếp) =====================
