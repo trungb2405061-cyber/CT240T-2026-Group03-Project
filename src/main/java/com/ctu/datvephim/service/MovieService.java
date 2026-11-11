@@ -1,5 +1,9 @@
 package com.ctu.datvephim.service;
 
+import java.time.LocalDateTime;
+
+import com.ctu.datvephim.model.SuatChieu;
+import com.ctu.datvephim.model.TrangThaiSuatChieu;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,23 +25,27 @@ import com.ctu.datvephim.util.ValidationUtils;
  */
 public class MovieService {
 	private final IGenericRepository<Phim, String> phimRepository;
-	
+	private final IGenericRepository<SuatChieu, String> suatChieuRepository;
+
 	/**
-     * Khởi tạo MovieService.
-     *
-     * Tiền điều kiện:
-     * - Repository phim phải khác null.
-     *
-     * Hậu điều kiện:
-     * - MovieService được khởi tạo và liên kết với Repository đã cung cấp.
-     *
-     * @param phimRepository Repository dùng để quản lý dữ liệu phim
-     * @throws NullPointerException nếu Repository là null
-     */
-	public MovieService(IGenericRepository<Phim, String> phimRepository) {
-		this.phimRepository = Objects.requireNonNull(phimRepository, "Repository phim không được null!");
+	 * Khởi tạo MovieService với Repository phim và suất chiếu.
+	 *
+	 * Tiền điều kiện:
+	 * - Hai Repository phải khác null.
+	 *
+	 * Hậu điều kiện:
+	 * - MovieService được liên kết với hai Repository.
+	 *
+	 * @param phimRepository Repository quản lý phim
+	 * @param suatChieuRepository Repository quản lý suất chiếu
+	 * @throws NullPointerException nếu một trong hai Repository là null
+	 */
+	public MovieService(
+	        IGenericRepository<Phim, String> phimRepository,
+	        IGenericRepository<SuatChieu, String> suatChieuRepository) {
+	    this.phimRepository = Objects.requireNonNull( phimRepository,"Repository phim không được null!");
+	    this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository,"Repository suất chiếu không được null!");
 	}
-	
 	/**
      * 1. Thêm phim mới vào hệ thống.
      *
@@ -139,54 +147,207 @@ public class MovieService {
 			});
 		return Collections.unmodifiableList(new ArrayList<>(ketQua));
 	}
+
+	/**
+	 * 6. Tìm kiếm phim đang kinh doanh theo một phần tên phim.
+	 *
+	 * Tiền điều kiện:
+	 * - Từ khóa không được null, rỗng hoặc chỉ chứa khoảng trắng.
+	 *
+	 * Hậu điều kiện:
+	 * - Chỉ trả về phim đang kinh doanh.
+	 * - Tên phim phải chứa từ khóa tìm kiếm.
+	 * - Không phân biệt chữ hoa và chữ thường.
+	 * - Trả về danh sách rỗng nếu không tìm thấy.
+	 * - Danh sách trả về không thể thêm hoặc xóa phần tử.
+	 *
+	 * @param tuKhoa từ khóa tìm kiếm phim
+	 * @return danh sách phim đang kinh doanh phù hợp với từ khóa
+	 * @throws IllegalArgumentException nếu từ khóa không hợp lệ
+	 */
+	public List<Phim> timPhimDangKinhDoanhTheoTen(String tuKhoa) {
+	    // Bước 1: Kiểm tra và chuẩn hóa từ khóa
+	    String tuKhoaHopLe = ValidationUtils.kiemTraChuoiBatBuoc(tuKhoa, "Từ khóa tìm phim").toLowerCase(Locale.ROOT);
+	    // Bước 2: Tìm phim thỏa mãn cả hai điều kiện
+	    List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> {
+	        // Chỉ tìm phim đang kinh doanh
+	        if (!phim.isDangKinhDoanh()) {
+	            return false;
+	        }
+	        // Lấy tên phim
+	        String tenPhim = phim.getTenPhim();
+	        // Kiểm tra tên phim có chứa từ khóa không
+	        return tenPhim != null&& tenPhim.toLowerCase(Locale.ROOT).contains(tuKhoaHopLe);
+	    });
+	    // Bước 3: Trả về danh sách chỉ đọc
+	    return Collections.unmodifiableList(new ArrayList<>(ketQua));
+	}
+
+	/**
+	 * 7. Cập nhật thông tin quản lý của phim.
+	 *
+	 * Không cho phép thay đổi thời lượng nếu phim có
+	 * suất chiếu sắp diễn ra trong tương lai hoặc đang diễn ra.
+	 *
+	 * Giữ nguyên mã phim, xếp hạng, số lượng đánh giá
+	 * và trạng thái kinh doanh.
+	 *
+	 * @param phim đối tượng chứa thông tin cập nhật
+	 * @throws ValidationException nếu thông tin phim null
+	 * @throws EntityNotFoundException nếu không tìm thấy phim
+	 * @throws IllegalStateException nếu thay đổi thời lượng
+	 *         khi phim còn suất chiếu cần bảo vệ
+	 */
+	public void capNhatPhim(Phim phim)
+	        throws ValidationException, EntityNotFoundException {
+	    // Bước 1: Kiểm tra đối tượng phim
+	    if (phim == null) {
+	        throw new ValidationException("Thông tin phim không được null!");
+	    }
+	    // Bước 2: Kiểm tra mã phim
+	    String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
+	    // Bước 3: Tìm phim hiện tại trong Repository
+	    Phim phimHienTai = timPhimTheoMa(maPhim);
+	    // Bước 4: Kiểm tra thời lượng có thay đổi không
+	    if (phimHienTai.getThoiLuong() != phim.getThoiLuong()) {
+	        LocalDateTime hienTai = LocalDateTime.now();
+	        // Tìm suất chiếu cản trở việc thay đổi thời lượng
+	        boolean conSuatChieu = !suatChieuRepository.findAllBy(
+	                suat -> {
+	                    if (suat == null || suat.getPhim() == null) {
+	                        return false;
+	                    }
+	                    // Chỉ xét suất chiếu thuộc phim đang cập nhật
+	                    if (!maPhim.equals(suat.getPhim().getMaPhim())) {
+	                        return false;
+	                    }
+	                    TrangThaiSuatChieu trangThai =suat.getTrangThai();
+	                    // Suất chiếu đang diễn ra
+	                    if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
+	                        return true;
+	                    }
+	                    // Suất chiếu sắp diễn ra trong tương lai
+	                    return trangThai == TrangThaiSuatChieu.SAP_CHIEU
+	                            && suat.getThoiGianBatDau() != null
+	                            && suat.getThoiGianBatDau().isAfter(hienTai);
+	                }).isEmpty();
+	
+	        // Bước 5: Từ chối thay đổi thời lượng nếu có lịch chiếu
+	        if (conSuatChieu) {
+	            throw new IllegalStateException(
+	                    "Không thể thay đổi thời lượng phim vì "
+	                    + "vẫn còn suất chiếu sắp diễn ra "
+	                    + "hoặc đang diễn ra!");
+	        }
+	    }
+	    // Bước 6: Cập nhật các thông tin quản lý được phép thay đổi
+	    phimHienTai.capNhatThongTin(
+	            phim.getTenPhim(),
+	            phim.getNgayPhatHanh(),
+	            phim.getThoiLuong(),
+	            phim.getTenDaoDien(),
+	            phim.getQuocGia(),
+	            phim.getMoTa(),
+	            phim.getHinhAnh(),
+	            phim.getTheLoai(),
+	            phim.getDienVien()
+	    );
+	    // Bước 7: Lưu đối tượng phim hiện tại vào Repository
+	    phimRepository.update(maPhim, phimHienTai);
+	}
+
 	
 	/**
-     * 6. Cập nhật thông tin của một phim đã tồn tại.
-     *
-     * Tiền điều kiện:
-     * - Đối tượng phim không được null.
-     * - Mã phim phải hợp lệ và tồn tại trong Repository.
-     *
-     * Hậu điều kiện:
-     * - Nếu thành công, dữ liệu tại mã phim tương ứng được cập nhật.
-     * - Mã phim được dùng làm khóa xác định phim cần cập nhật.
-     *
-     * @param phim đối tượng phim chứa thông tin cần cập nhật
-     * @throws ValidationException nếu đối tượng phim là null
-     * @throws IllegalArgumentException nếu mã phim không hợp lệ
-     * @throws EntityNotFoundException nếu mã phim không tồn tại
-     */
-	public void capNhatPhim(Phim phim) throws ValidationException, EntityNotFoundException {
-		if(phim == null)
-			throw new ValidationException("Thông tin phim không được null!");
-		String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
-		// Repository.update sẽ báo lõi nếu mã phim không tồn tại
-		phimRepository.update(maPhim, phim);
+	 * 8. Ngừng kinh doanh phim khi không còn suất chiếu
+	 * sắp diễn ra trong tương lai hoặc đang diễn ra.
+	 *
+	 * Tiền điều kiện:
+	 * - Mã phim hợp lệ.
+	 * - Phim tồn tại trong Repository.
+	 * - Không có suất chiếu SAP_CHIEU trong tương lai
+	 *   hoặc suất chiếu DANG_CHIEU thuộc phim.
+	 *
+	 * Hậu điều kiện:
+	 * - Nếu hợp lệ, phim được chuyển sang ngừng kinh doanh.
+	 * - Nếu không hợp lệ, trạng thái phim không thay đổi.
+	 * - Phim không bị xóa khỏi Repository.
+	 *
+	 * @param maPhim mã phim cần ngừng kinh doanh
+	 * @throws IllegalArgumentException nếu mã phim không hợp lệ
+	 * @throws EntityNotFoundException nếu không tìm thấy phim
+	 * @throws IllegalStateException nếu còn suất chiếu cản trở
+	 */
+	public void ngungKinhDoanh(String maPhim)
+	        throws EntityNotFoundException {
+	    // Bước 1: Tìm phim cần ngừng kinh doanh
+	    Phim phim = timPhimTheoMa(maPhim);
+	    // Bước 2: Lấy thời điểm hiện tại
+	    LocalDateTime hienTai = LocalDateTime.now();
+	    // Bước 3: Kiểm tra các suất chiếu thuộc phim
+	    boolean conSuatChieu = !suatChieuRepository.findAllBy(suat -> {
+	        if (suat == null || suat.getPhim() == null) {
+	            return false;
+	        }
+	        // Kiểm tra suất chiếu thuộc phim cần ngừng kinh doanh
+	        if (!phim.getMaPhim().equals(suat.getPhim().getMaPhim())) {
+	            return false;
+	        }
+	        TrangThaiSuatChieu trangThai = suat.getTrangThai();
+	        // Suất chiếu đang diễn ra
+	        if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
+	            return true;
+	        }
+	        // Suất chiếu sắp chiếu và thời gian bắt đầu ở tương lai
+	        return trangThai == TrangThaiSuatChieu.SAP_CHIEU
+	                && suat.getThoiGianBatDau() != null
+	                && suat.getThoiGianBatDau().isAfter(hienTai);
+
+	    }).isEmpty();
+	    // Bước 4: Từ chối nếu còn suất chiếu cản trở
+	    if (conSuatChieu) {
+	        throw new IllegalStateException(
+	                "Không thể ngừng kinh doanh phim vì vẫn còn "
+	                + "suất chiếu sắp diễn ra hoặc đang diễn ra!");
+	    }
+	    // Bước 5: Ngừng kinh doanh phim
+	    phim.ngungKinhDoanh();
+	    // Bước 6: Cập nhật Repository, không xóa phim
+	    phimRepository.update(phim.getMaPhim(), phim);
+	}
+
+	/**
+	 * 9. Mở lại kinh doanh một phim đã ngừng kinh doanh.
+	 *
+	 * Tiền điều kiện:
+	 * - Mã phim hợp lệ.
+	 * - Phim tồn tại trong Repository.
+	 * - Phim đang ở trạng thái ngừng kinh doanh.
+	 *
+	 * Hậu điều kiện:
+	 * - Phim được chuyển sang trạng thái đang kinh doanh.
+	 * - Giữ nguyên mã phim, thông tin và thống kê đánh giá.
+	 * - Cập nhật lại phim trong Repository.
+	 *
+	 * @param maPhim mã phim cần mở lại kinh doanh
+	 * @throws EntityNotFoundException nếu không tìm thấy phim
+	 * @throws IllegalStateException nếu phim đã đang kinh doanh
+	 */
+	public void moKinhDoanh(String maPhim)
+	        throws EntityNotFoundException {
+	    // Bước 1: Tìm phim theo mã
+	    Phim phim = timPhimTheoMa(maPhim);
+	    // Bước 2: Kiểm tra trạng thái kinh doanh hiện tại
+	    if (phim.isDangKinhDoanh()) {
+	        throw new IllegalStateException("Phim đã đang kinh doanh, không cần mở lại!");
+	    }
+	    // Bước 3: Mở lại kinh doanh phim
+	    phim.moKinhDoanh();
+	    // Bước 4: Cập nhật phim trong Repository
+	    phimRepository.update(phim.getMaPhim(), phim);
 	}
 	
 	/**
-     * 7. Ngừng kinh doanh phim nhưng không xóa dữ liệu khỏi Repository.
-     *
-     * Tiền điều kiện:
-     * - Mã phim phải hợp lệ.
-     * - Phim tương ứng phải tồn tại trong Repository.
-     *
-     * Hậu điều kiện:
-     * - Phim được chuyển sang trạng thái ngừng kinh doanh.
-     * - Dữ liệu phim vẫn được giữ lại trong Repository.
-     *
-     * @param maPhim mã phim cần ngừng kinh doanh
-     * @throws IllegalArgumentException nếu mã phim không hợp lệ
-     * @throws EntityNotFoundException nếu không tìm thấy phim
-     */
-	public void ngungKinhDoanh(String maPhim) throws EntityNotFoundException {
-		Phim phim = timPhimTheoMa(maPhim);
-		phim.ngungKinhDoanh();
-		phimRepository.update(phim.getMaPhim(), phim);
-	}
-	
-	/**
-     * 8. Đếm tổng số phim hiện có trong Repository.
+     * 10. Đếm tổng số phim hiện có trong Repository.
      *
      * Tiền điều kiện:
      * - Repository đã được khởi tạo hợp lệ.
