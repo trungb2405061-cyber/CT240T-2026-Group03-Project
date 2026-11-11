@@ -23,22 +23,55 @@ public class Phim {
 	private boolean dangKinhDoanh;
 	
 	// Constructor
-	public Phim(String maPhim, String tenPhim, LocalDate ngayPhatHanh, int thoiLuong, String tenDaoDien, String quocGia, String moTa, byte[] hinhAnh, double xepHang, List<TheLoai> theLoai, List<String> dienVien, boolean dangKinhDoanh) {
-		this.maPhim = kiemTraChuoiBatBuoc(maPhim, "Ma phim");
-		this.tenPhim = kiemTraChuoiBatBuoc(tenPhim, "Ten phim");
-		this.ngayPhatHanh = kiemTraNgayPhatHanh(ngayPhatHanh);
-		kiemTraThoiLuong(thoiLuong);
-		this.thoiLuong = thoiLuong;
-		this.tenDaoDien = kiemTraChuoiBatBuoc(tenDaoDien, "Ten dao dien");
-		this.quocGia = kiemTraChuoiBatBuoc(quocGia, "Quoc gia");
-		this.moTa = ((moTa == null) ? "" : moTa.trim());
-		this.hinhAnh = saoChepHinhAnh(hinhAnh);
-		this.theLoai = ((theLoai == null) ? new ArrayList<>() : new ArrayList<>(theLoai));
-		this.dienVien = ((dienVien == null) ? new ArrayList<>() : new ArrayList<>(dienVien));
-		this.xepHang = 0.0;
-		this.soLuongDanhGia = 0;
-		this.dangKinhDoanh = true;
+	/**
+	 * Khởi tạo một phim mới trong hệ thống.
+	 *
+	 * Tiền điều kiện:
+	 * - Mã phim, tên phim, tên đạo diễn và quốc gia hợp lệ.
+	 * - Ngày phát hành không được null.
+	 * - Thời lượng phim phải lớn hơn 0.
+	 *
+	 * Hậu điều kiện:
+	 * - Phim mới chưa có đánh giá.
+	 * - Xếp hạng ban đầu bằng 0.0.
+	 * - Số lượng đánh giá ban đầu bằng 0.
+	 * - Trạng thái kinh doanh được xác định bởi tham số dangKinhDoanh.
+	 *
+	 * @param maPhim mã phim
+	 * @param tenPhim tên phim
+	 * @param ngayPhatHanh ngày phát hành
+	 * @param thoiLuong thời lượng phim (phút)
+	 * @param tenDaoDien tên đạo diễn
+	 * @param quocGia quốc gia sản xuất
+	 * @param moTa mô tả phim
+	 * @param hinhAnh hình ảnh phim
+	 * @param theLoai danh sách thể loại
+	 * @param dienVien danh sách diễn viên
+	 * @param dangKinhDoanh trạng thái kinh doanh ban đầu của phim
+	 * @throws IllegalArgumentException nếu thông tin không hợp lệ
+	 */
+	public Phim(String maPhim, String tenPhim,
+	        LocalDate ngayPhatHanh, int thoiLuong,
+	        String tenDaoDien, String quocGia,
+	        String moTa, byte[] hinhAnh,
+	        List<TheLoai> theLoai, List<String> dienVien, boolean dangkinhdoanh) {
+	    this.maPhim = kiemTraChuoiBatBuoc(maPhim, "Ma phim");
+	    this.tenPhim = kiemTraChuoiBatBuoc(tenPhim, "Ten phim");
+	    this.ngayPhatHanh = kiemTraNgayPhatHanh(ngayPhatHanh);
+	    kiemTraThoiLuong(thoiLuong);
+	    this.thoiLuong = thoiLuong;
+	    this.tenDaoDien = kiemTraChuoiBatBuoc(tenDaoDien, "Ten dao dien");
+	    this.quocGia = kiemTraChuoiBatBuoc( quocGia, "Quoc gia");
+	    this.moTa = (moTa == null) ? "" : moTa.trim();
+	    this.hinhAnh = saoChepHinhAnh(hinhAnh);
+	    this.theLoai = (theLoai == null)? new ArrayList<>(): new ArrayList<>(theLoai);
+	    this.dienVien = (dienVien == null)? new ArrayList<>(): new ArrayList<>(dienVien);
+	    // Giá trị mặc định của phim mới
+	    this.xepHang = 0.0;
+	    this.soLuongDanhGia = 0;
+	    this.dangKinhDoanh = dangkinhdoanh;
 	}
+
 	
 	// Các hàm kiểm tra
 	private static String kiemTraChuoiBatBuoc(String giaTri, String tenThuocTinh) {
@@ -140,6 +173,17 @@ public class Phim {
     public void ngungKinhDoanh() {
     		this.dangKinhDoanh = false;
     }
+
+	/**
+	 * Mở lại kinh doanh phim.
+	 *
+	 * Hậu điều kiện:
+	 * - Phim được chuyển sang trạng thái đang kinh doanh.
+	 * - Các thông tin và thống kê đánh giá được giữ nguyên.
+	 */
+	public void moKinhDoanh() {
+	    this.dangKinhDoanh = true;
+	}
     
     // Cập nhật thống kê đánh giá
     public void capNhatThongKeDanhGia(double xepHang, int soLuongDanhGia) {
