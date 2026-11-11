@@ -121,7 +121,7 @@ public class Main {
     }
 
     private static Phim taoPhim() {
-        return new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, 0, List.of(), List.of(), true);
+        return new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
     }
 
     private static PhongChieu taoPhongChieu() {
