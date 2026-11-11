@@ -13,50 +13,65 @@ import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.model.DanhGiaPhim;
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.Phim;
+import com.ctu.datvephim.model.SuatChieu;
+import com.ctu.datvephim.model.TrangThaiSuatChieu;
+import com.ctu.datvephim.model.TrangThaiVe;
+import com.ctu.datvephim.model.VeXemPhim;
 import com.ctu.datvephim.repository.IGenericRepository;
 import com.ctu.datvephim.util.ValidationUtils;
 
 /**
  * Xử lý nghiệp vụ gửi, cập nhật và tra cứu đánh giá phim.
  *
+ * Mỗi khách hàng chỉ được đánh giá một lần cho mỗi phim và chỉ được đánh giá sau khi đã có vé hợp lệ xem phim đó. Vé hợp lệ phải thuộc khách hàng,
+ * thuộc một suất chiếu của phim cần đánh giá, chưa bị hủy và suất chiếu đã kết thúc.
+ * 
  * Lớp đồng thời tính điểm trung bình và số lượng đánh giá, sau đó cập nhật thống kê tương ứng trong đối tượng Phim.
  */
 public class DanhGiaService {
     private final IGenericRepository<DanhGiaPhim, String> danhGiaRepository;
     private final IGenericRepository<Phim, String> phimRepository;
-
+    private final IGenericRepository<VeXemPhim, String> veRepository;
+    
     /**
      * Khởi tạo DanhGiaService.
      *
      * Tiền điều kiện:
-     * - Repository đánh giá và Repository phim không được null.
+     * - Repository đánh giá, Repository phim và Repository vé không được null.
      *
      * Hậu điều kiện:
-     * - Dịch vụ được liên kết với hai Repository được cung cấp.
+     * - Dịch vụ được liên kết với ba Repository được cung cấp.
      *
-     * @param danhGiaRepository Repository quản lý đánh giá
-     * @param phimRepository Repository quản lý phim
-     * @throws NullPointerException nếu một Repository là null
+     * @param danhGiaRepository Repository quản lý đánh giá phim
+     * @param phimRepository Repository quản lý phim và thống kê đánh giá
+     * @param veRepository Repository quản lý vé xem phim, dùng để xác thực điều kiện đánh giá
+     * @throws NullPointerException nếu một trong ba Repository là null
      */
-    public DanhGiaService(IGenericRepository<DanhGiaPhim, String> danhGiaRepository, IGenericRepository<Phim, String> phimRepository) {
+    public DanhGiaService(IGenericRepository<DanhGiaPhim, String> danhGiaRepository,
+            IGenericRepository<Phim, String> phimRepository,
+            IGenericRepository<VeXemPhim, String> veRepository) {
         this.danhGiaRepository = Objects.requireNonNull(danhGiaRepository, "Repository đánh giá không được null!");
         this.phimRepository = Objects.requireNonNull(phimRepository, "Repository phim không được null!");
+        this.veRepository = Objects.requireNonNull(veRepository, "Repository vé không được null!");
     }
 
     /**
      * 1. Gửi đánh giá mới cho một phim.
      *
-     * Quy tắc hiện tại: mỗi khách hàng chỉ được đánh giá một lần cho mỗi phim.
+     * Quy tắc nghiệp vụ: mỗi khách hàng chỉ được đánh giá một lần cho mỗi phim. Khách hàng phải sở hữu ít nhất một vé chưa bị hủy thuộc suất chiếu của phim đó;
+     * suất chiếu phải có trạng thái {@code DA_KET_THUC} và thời điểm kết thúc không được nằm trong tương lai.
      *
      * Tiền điều kiện:
      * - Khách hàng không được null và tài khoản đang hoạt động.
      * - Phim phải tồn tại.
      * - Điểm đánh giá nằm trong khoảng từ 1 đến 5.
      * - Khách hàng chưa đánh giá phim này.
+     * - Khách hàng có vé hợp lệ để đánh giá phim.
      *
      * Hậu điều kiện:
      * - Nếu thành công, đánh giá mới được lưu vào Repository.
      * - Điểm trung bình và số lượng đánh giá của phim được cập nhật.
+     * - Nếu cập nhật thống kê thất bại, đánh giá vừa tạo được xóa bù.
      *
      * @param khachHang khách hàng gửi đánh giá
      * @param maPhim mã phim được đánh giá
@@ -67,15 +82,20 @@ public class DanhGiaService {
      * @throws DuplicateKeyException nếu khách hàng đã đánh giá phim
      * @throws BookingNotAllowedException nếu tài khoản không hoạt động
      * @throws IllegalArgumentException nếu dữ liệu đầu vào không hợp lệ
+     * @throws NullPointerException nếu khách hàng là null
      */
     public synchronized DanhGiaPhim guiDanhGia(KhachHang khachHang, String maPhim, int diem, String noiDung) 
     			throws EntityNotFoundException, DuplicateKeyException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong()) 
-            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");        
+            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");   
+        
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhim, "Mã phim");
         Phim phim = phimRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim: " + maHopLe));
 
+        // Khách hàng phải thực sự có vé hợp lệ của chính phim đang được đánh giá.
+        kiemTraKhachHangDuDieuKienDanhGia(khachHang, maHopLe); 
+        
         // Kiểm tra khách hàng đã đánh giá phim này hay chưa.
         List<? extends DanhGiaPhim> danhGiaTrung = danhGiaRepository.findAllBy(
         		danhGia -> danhGia.getPhim() != null && danhGia.getKhachHang() != null && maHopLe.equals(danhGia.getPhim().getMaPhim()) && khachHang.getId().equals(danhGia.getKhachHang().getId()));
@@ -89,9 +109,15 @@ public class DanhGiaService {
         // Nếu cập nhật thống kê thất bại, thử xóa đánh giá vừa lưu.
         try {
             capNhatThongKePhim(phim);
-        } catch (EntityNotFoundException | RuntimeException e) {
-            danhGiaRepository.deleteById(danhGiaMoi.getMaDanhGia());
-            throw e;
+        } catch (EntityNotFoundException | RuntimeException loiGoc) {
+            try {
+            		boolean daXoa = danhGiaRepository.deleteById(danhGiaMoi.getMaDanhGia());
+            		if(!daXoa)
+            			loiGoc.addSuppressed(new IllegalStateException("Không thể hoàn tác: đánh giá vừa tạo không còn trong Repository!"));
+            } catch (RuntimeException loiHoanTac) {
+            		loiGoc.addSuppressed(loiHoanTac);
+            }
+            throw loiGoc;
         }
         return danhGiaMoi;
     }
@@ -108,6 +134,7 @@ public class DanhGiaService {
      * Hậu điều kiện:
      * - Điểm và nội dung đánh giá được cập nhật.
      * - Thống kê của phim được tính toán lại.
+     * - Nếu cập nhật Repository đánh giá hoặc thống kê phim thất bại, dữ liệu đánh giá và thống kê cũ được khôi phục trong phạm vi các Repository hỗ trợ thao tác tương ứng.
      *
      * @param maDanhGia mã đánh giá cần sửa
      * @param khachHang khách hàng yêu cầu cập nhật
@@ -116,26 +143,92 @@ public class DanhGiaService {
      * @throws EntityNotFoundException nếu không tìm thấy đánh giá
      * @throws BookingNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không có quyền sửa
      * @throws IllegalArgumentException nếu dữ liệu đầu vào không hợp lệ
+     * @throws NullPointerException nếu khách hàng là null hoặc đánh giá không liên kết với phim
      */
     public synchronized void capNhatDanhGia(String maDanhGia, KhachHang khachHang, int diem, String noiDung)
             throws EntityNotFoundException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong()) 
-            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");   
+            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");
         
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDanhGia, "Mã đánh giá");
-        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));      
-        if (danhGia.getKhachHang() == null|| !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
-            throw new BookingNotAllowedException("Khách hàng không có quyền sửa đánh giá này!");        
+        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
 
-        // Model tự kiểm tra điểm và chuẩn hóa nội dung.
-        danhGia.capNhatDanhGia(diem, noiDung);
-        danhGiaRepository.update(maHopLe, danhGia);
-        capNhatThongKePhim(danhGia.getPhim());
+        if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
+            throw new BookingNotAllowedException("Khách hàng không có quyền sửa đánh giá này!");
+        
+        Phim phim = Objects.requireNonNull(danhGia.getPhim(), "Đánh giá không được thiếu thông tin phim!");
+        int diemCu = danhGia.getDiem();
+        String noiDungCu = danhGia.getNoiDung();
+
+        try {
+            // Model tự kiểm tra điểm và chuẩn hóa nội dung trước khi cập nhật Repository.
+            danhGia.capNhatDanhGia(diem, noiDung);
+            danhGiaRepository.update(maHopLe, danhGia);
+            capNhatThongKePhim(phim);
+        } catch (EntityNotFoundException | RuntimeException loiGoc) {
+            // InMemoryRepository giữ tham chiếu đối tượng; cần khôi phục cả object trong bộ nhớ.
+            try {
+                danhGia.capNhatDanhGia(diemCu, noiDungCu);
+                danhGiaRepository.update(maHopLe, danhGia);
+            } catch (EntityNotFoundException | RuntimeException loiHoanTac) {
+                loiGoc.addSuppressed(loiHoanTac);
+            }
+            throw loiGoc;
+        }
     }
 
     /**
-     * 3. Lấy danh sách đánh giá của một phim, mới nhất trước.
+     * 3. Xóa đánh giá do chính khách hàng sở hữu và cập nhật lại thống kê phim.
+     *
+     * Tiền điều kiện:
+     * - Khách hàng không null và tài khoản đang hoạt động.
+     * - Đánh giá phải tồn tại.
+     * - Đánh giá phải thuộc về khách hàng đang yêu cầu xóa.
+     *
+     * Hậu điều kiện:
+     * - Đánh giá được xóa khỏi Repository.
+     * - Điểm trung bình và số lượng đánh giá của phim được tính lại.
+     * - Nếu cập nhật thống kê thất bại, đánh giá đã xóa được lưu lại để hoàn tác.
+     *
+     * @param maDanhGia mã đánh giá cần xóa
+     * @param khachHang khách hàng yêu cầu xóa
+     * @throws EntityNotFoundException nếu không tìm thấy đánh giá hoặc không thể cập nhật thống kê phim
+     * @throws BookingNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không sở hữu đánh giá
+     * @throws NullPointerException nếu khách hàng là null hoặc đánh giá không liên kết với phim
+     * @throws IllegalArgumentException nếu mã đánh giá không hợp lệ
+     */
+    public synchronized void xoaDanhGia(String maDanhGia, KhachHang khachHang) throws EntityNotFoundException, BookingNotAllowedException {
+        Objects.requireNonNull(khachHang, "Khách hàng không được null!");
+        if (!khachHang.isTaiKhoanHoatDong()) 
+            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");       
+
+        String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDanhGia, "Mã đánh giá");
+        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
+
+        if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
+            throw new BookingNotAllowedException("Khách hàng không có quyền xóa đánh giá này!");        
+        
+        Phim phim = Objects.requireNonNull(danhGia.getPhim(), "Đánh giá không được thiếu thông tin phim!");
+        boolean daXoa = danhGiaRepository.deleteById(maHopLe);
+        if (!daXoa) 
+            throw new EntityNotFoundException("Không tìm thấy đánh giá để xóa: " + maHopLe);       
+        
+        try {
+            capNhatThongKePhim(phim);
+        } catch (EntityNotFoundException | RuntimeException loiGoc) {
+            // Nếu thống kê không cập nhật được, khôi phục đánh giá đã xóa.
+            try {
+                danhGiaRepository.save(maHopLe, danhGia);
+            } catch (DuplicateKeyException | RuntimeException loiHoanTac) {
+                loiGoc.addSuppressed(loiHoanTac);
+            }
+            throw loiGoc;
+        }
+    }
+    
+    /**
+     * 4. Lấy danh sách đánh giá của một phim, mới nhất trước.
      *
      * Tiền điều kiện:
      * - Mã phim không được null hoặc để trống.
@@ -163,14 +256,14 @@ public class DanhGiaService {
     }
 
     /**
-     * 4. Tính điểm trung bình của một phim.
+     * 5. Tính điểm trung bình của một phim.
      *
      * Tiền điều kiện:
      * - Mã phim phải hợp lệ và phim phải tồn tại.
      *
      * Hậu điều kiện:
      * - Trả về trung bình cộng điểm của các đánh giá hiện có.
-     * - Nếu chưa có đánh giá, trả về 0.0.
+     * - Nếu chưa có đánh giá, trả về {@code 0.0}.
      *
      * @param maPhim mã phim cần tính điểm
      * @return điểm trung bình hoặc 0.0 nếu chưa có đánh giá
@@ -182,27 +275,69 @@ public class DanhGiaService {
         if (danhSach.isEmpty()) 
             return 0.0;        
         long tongDiem = 0;
-        for (DanhGiaPhim danhGia : danhSach) {
-            tongDiem += danhGia.getDiem();
-        }
+        for (DanhGiaPhim danhGia : danhSach) 
+            tongDiem += danhGia.getDiem();       
         return (double) tongDiem / danhSach.size();
     }
 
     /**
-     * 5. Tính toán và cập nhật điểm trung bình cùng số lượng đánh giá trong đối tượng Phim.
+     * 6. Tính toán và cập nhật điểm trung bình cùng số lượng đánh giá trong đối tượng Phim.
      *
-     * Phương thức sử dụng một lần truy vấn danh sách đánh giá để tính cả điểm trung bình và số lượng đánh giá.
+     * Phương thức sử dụng một lần truy vấn danh sách đánh giá để tính cả điểm trung bình và số lượng đánh giá. Nếu việc cập nhật phim trong Repository thất bại, thống kê cũ trên đối tượng {@code Phim} 
+     * được khôi phục trước khi ngoại lệ được ném lại cho phương thức gọi.
      *
      * @param phim phim cần cập nhật thống kê
-     * @throws EntityNotFoundException nếu phim không còn tồn tại
+     * @throws EntityNotFoundException nếu phim không còn tồn tại trong Repository
+     * @throws NullPointerException nếu phim là null
+     * @throws RuntimeException nếu truy vấn hoặc cập nhật Repository gặp lỗi
      */
     private void capNhatThongKePhim(Phim phim) throws EntityNotFoundException {
+        Objects.requireNonNull(phim, "Phim không được null!");
         List<? extends DanhGiaPhim> danhSach = danhGiaRepository.findAllBy(danhGia -> danhGia.getPhim() != null && phim.getMaPhim().equals(danhGia.getPhim().getMaPhim()));
         long tongDiem = 0;
         for (DanhGiaPhim danhGia : danhSach) 
-            tongDiem += danhGia.getDiem();       
-        double diemTrungBinh = (danhSach.isEmpty() ? 0.0 : (double) tongDiem / danhSach.size());
-        phim.capNhatThongKeDanhGia(diemTrungBinh, danhSach.size());
-        phimRepository.update(phim.getMaPhim(), phim);
+            tongDiem += danhGia.getDiem();        
+        double diemTrungBinh = danhSach.isEmpty() ? 0.0 : (double) tongDiem / danhSach.size();
+
+        // Lưu snapshot để khôi phục nếu Repository phim không cập nhật được.
+        double xepHangCu = phim.getXepHang();
+        int soLuongDanhGiaCu = phim.getSoLuongDanhGia();
+        try {
+            phim.capNhatThongKeDanhGia(diemTrungBinh, danhSach.size());
+            phimRepository.update(phim.getMaPhim(), phim);
+        } catch (EntityNotFoundException | RuntimeException loiGoc) {
+            phim.capNhatThongKeDanhGia(xepHangCu, soLuongDanhGiaCu);
+            throw loiGoc;
+        }
+    }
+    
+    /**
+     * 7. Kiểm tra khách hàng có đủ điều kiện đánh giá một phim hay không.
+     *
+     * Cần tìm được ít nhất một vé thỏa mãn đồng thời các điều kiện:
+     * - Vé thuộc khách hàng đang gửi đánh giá.
+     * - Suất chiếu của vé chiếu đúng phim đang được đánh giá.
+     * - Vé có trạng thái {@code DA_DAT}, tức chưa bị hủy.
+     * - Suất chiếu có trạng thái {@code DA_KET_THUC}.
+     * - Thời điểm kết thúc suất chiếu đã đến hoặc đã qua.
+     * 
+     * @param khachHang khách hàng cần kiểm tra
+     * @param maPhim mã phim cần đánh giá
+     * @throws BookingNotAllowedException nếu không tìm thấy vé đáp ứng đầy đủ điều kiện
+     */
+    private void kiemTraKhachHangDuDieuKienDanhGia(KhachHang khachHang, String maPhim) throws BookingNotAllowedException {
+        LocalDateTime thoiDiemHienTai = LocalDateTime.now();
+
+        boolean coVeHopLe = !veRepository.findAllBy(ve -> {
+            if (ve == null || ve.getKhachHang() == null || ve.getSuatChieu() == null || ve.getSuatChieu().getPhim() == null || ve.getSuatChieu().getThoiGianKetThuc() == null) 
+                return false;
+
+            SuatChieu suatChieu = ve.getSuatChieu();
+            return khachHang.getId().equals(ve.getKhachHang().getId()) && maPhim.equals(suatChieu.getPhim().getMaPhim()) && ve.getTrangThai() == TrangThaiVe.DA_DAT
+                    && suatChieu.getTrangThai() == TrangThaiSuatChieu.DA_KET_THUC && !suatChieu.getThoiGianKetThuc().isAfter(thoiDiemHienTai);
+        }).isEmpty();
+
+        if (!coVeHopLe) 
+            throw new BookingNotAllowedException("Khách hàng phải có vé chưa bị hủy của phim và suất chiếu đã kết thúc mới được đánh giá!");
     }
 }
