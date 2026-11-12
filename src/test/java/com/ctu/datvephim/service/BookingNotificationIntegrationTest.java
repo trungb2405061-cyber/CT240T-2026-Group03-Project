@@ -48,7 +48,7 @@ class BookingNotificationIntegrationTest {
         IGenericRepository<SuatChieu, String> suatChieuRepository = mock(IGenericRepository.class);
         KhachHang khachHang = new KhachHang("KH01", "hash", TrangThaiTaiKhoan.HOAT_DONG,
                 "Nguyen Van A", "a@example.com", "0901234567", LocalDate.of(2000, 1, 1), "CT", "Nam");
-        Phim phim = new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, 0, List.of(), List.of(), true);
+        Phim phim = new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
         PhongChieu phong = new PhongChieu("PC01", "Phong 1", "2D", TrangThaiPhongChieu.HOAT_DONG);
         Ghe ghe = new Ghe("A1", "A1", LoaiGhe.GHE_THUONG, phong, BigDecimal.ZERO);
         phong.themGhe(ghe);
