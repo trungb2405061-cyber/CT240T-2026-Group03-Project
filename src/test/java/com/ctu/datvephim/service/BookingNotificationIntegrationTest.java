@@ -1,5 +1,14 @@
 package com.ctu.datvephim.service;
 
+import java.util.Map;
+import com.ctu.datvephim.concurrent.NotificationType;
+import com.ctu.datvephim.pattern.factory.DatVeNotificationCreator;
+import com.ctu.datvephim.pattern.factory.HuyVeNotificationCreator;
+import com.ctu.datvephim.pattern.factory.NotificationTaskCreator;
+import com.ctu.datvephim.pattern.observer.BookingEventPublisher;
+import com.ctu.datvephim.pattern.observer.DefaultBookingEventPublisher;
+import com.ctu.datvephim.pattern.observer.LoggingBookingListener;
+import com.ctu.datvephim.pattern.observer.NotificationBookingListener;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -62,10 +71,19 @@ class BookingNotificationIntegrationTest {
         PrintStream capturedOut = new PrintStream(consoleOutput, true, StandardCharsets.UTF_8);
         BackgroundNotificationService notificationService =
                 new BackgroundNotificationService(new ConsoleNotificationHandler(), 3, 100);
+        // Bảng tra cứu: loại sự kiện -> Creator tạo thông báo tương ứng
+        Map<NotificationType, NotificationTaskCreator> creators = Map.of(
+                NotificationType.DAT_VE_THANH_CONG, new DatVeNotificationCreator(),
+                NotificationType.HUY_VE, new HuyVeNotificationCreator());
+
+        // Publisher + đăng ký Listener gửi thông báo
+        BookingEventPublisher eventPublisher = new DefaultBookingEventPublisher();
+        eventPublisher.dangKyListener(new NotificationBookingListener(notificationService, creators));
         try {
             System.setOut(capturedOut);
             notificationService.khoiDong();
-            BookingService bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService);
+            BookingService bookingService = new BookingService(
+                    hoaDonRepository, veRepository, suatChieuRepository, eventPublisher);
             HoaDon hoaDon = bookingService.taoDonDatVe(khachHang, "SC01", List.of("A1"));
             assertNotNull(hoaDon);
             assertEquals(1, hoaDon.getSoLuongVe());
