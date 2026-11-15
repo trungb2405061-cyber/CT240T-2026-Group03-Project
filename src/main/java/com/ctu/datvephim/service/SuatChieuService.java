@@ -12,11 +12,14 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ScheduleConflictException;
 import com.ctu.datvephim.exception.ValidationException;
+import com.ctu.datvephim.model.Phim;
 import com.ctu.datvephim.model.PhongChieu;
 import com.ctu.datvephim.model.SuatChieu;
 import com.ctu.datvephim.model.TrangThaiPhongChieu;
 import com.ctu.datvephim.model.TrangThaiSuatChieu;
 import com.ctu.datvephim.model.VeXemPhim;
+import com.ctu.datvephim.pattern.strategy.SapXepSuatChieuStrategy;
+import com.ctu.datvephim.pattern.strategy.SapXepTheoThoiGian;
 import com.ctu.datvephim.repository.IGenericRepository;
 import com.ctu.datvephim.util.ValidationUtils;
 
@@ -29,23 +32,30 @@ import com.ctu.datvephim.util.ValidationUtils;
 public class SuatChieuService { 
     private final IGenericRepository<SuatChieu, String> suatChieuRepository;
     private final IGenericRepository<VeXemPhim, String> veRepository;
+    private final IGenericRepository<PhongChieu, String> phongChieuRepository;
+    private final IGenericRepository<Phim, String> phimRepository;
 
     /**
      * Khởi tạo SuatChieuService.
      *
      * Tiền điều kiện:
-     * - Repository suất chiếu và Repository vé không được null.
+     * - Repository suất chiếu, Repository vé, Repository phòng chiếu và Repository phim không được null.
      *
      * Hậu điều kiện:
-     * - Dịch vụ được liên kết với hai Repository được cung cấp.
+     * - Dịch vụ được liên kết với bốn Repository được cung cấp.
      *
      * @param suatChieuRepository Repository quản lý suất chiếu
      * @param veRepository Repository quản lý vé xem phim
+     * @param phongChieuRepository Repository quản lý phòng chiếu, dùng để xác nhận phòng có tồn tại trong hệ thống
+     * @param phimRepository Repository quản lý phim, dùng để xác nhận phim có tồn tại trong hệ thống
      * @throws NullPointerException nếu một Repository là null
      */
-    public SuatChieuService(IGenericRepository<SuatChieu, String> suatChieuRepository, IGenericRepository<VeXemPhim, String> veRepository) {
+    public SuatChieuService(IGenericRepository<SuatChieu, String> suatChieuRepository, IGenericRepository<VeXemPhim, String> veRepository,
+            IGenericRepository<PhongChieu, String> phongChieuRepository, IGenericRepository<Phim, String> phimRepository) {
         this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository, "Repository suất chiếu không được null!");
         this.veRepository = Objects.requireNonNull(veRepository, "Repository vé không được null!");
+        this.phongChieuRepository = Objects.requireNonNull(phongChieuRepository, "Repository phòng chiếu không được null!");
+        this.phimRepository = Objects.requireNonNull(phimRepository, "Repository phim không được null!");
     }
 
     /**
@@ -54,16 +64,19 @@ public class SuatChieuService {
      * Tiền điều kiện:
      * - Đối tượng suất chiếu không được null.
      * - Mã suất chiếu hợp lệ và chưa tồn tại.
-     * - Phim đang kinh doanh và phòng chiếu đang hoạt động.
+     * - Phim và phòng chiếu phải thực sự tồn tại trong Repository (tìm theo mã).
+     * - Phim (bản lưu trong Repository) đang kinh doanh và phòng chiếu (bản lưu trong Repository) đang hoạt động.
      * - Suất chiếu mới có trạng thái SAP_CHIEU.
      * - Thời gian bắt đầu ở tương lai, thời gian kết thúc hợp lệ và đủ dài để chiếu hết phim.
      * - Phòng chiếu không có suất khác bị trùng lịch.
      *
      * Hậu điều kiện:
-     * - Nếu thành công, suất chiếu được lưu vào Repository.
+     * - Nếu thành công, suất chiếu được lưu vào Repository và liên kết với đúng đối tượng phim, phòng chiếu lấy từ Repository
+     *   (không dùng đối tượng do bên ngoài truyền vào).
+     * - Nếu bị từ chối, đối tượng suất chiếu truyền vào không bị thay đổi.
      *
      * @param suatChieu suất chiếu cần thêm
-     * @throws ValidationException nếu dữ liệu hoặc trạng thái không hợp lệ
+     * @throws ValidationException nếu dữ liệu hoặc trạng thái không hợp lệ, hoặc phim/phòng chiếu không tồn tại
      * @throws DuplicateKeyException nếu mã suất chiếu đã tồn tại
      * @throws ScheduleConflictException nếu phòng bị trùng lịch
      * @throws IllegalArgumentException nếu mã suất chiếu không hợp lệ
@@ -78,17 +91,21 @@ public class SuatChieuService {
             throw new ValidationException("Suất chiếu chưa có phòng chiếu!");       
         if (suatChieu.getPhim() == null) 
             throw new ValidationException("Suất chiếu chưa có thông tin phim!");       
-        if (suatChieu.getPhongChieu().getTrangThai() != TrangThaiPhongChieu.HOAT_DONG) 
-            throw new ValidationException("Phòng chiếu " + suatChieu.getPhongChieu().getMaPhongChieu() + " hiện không hoạt động!");        
-        if (!suatChieu.getPhim().isDangKinhDoanh()) 
-            throw new ValidationException("Phim " + suatChieu.getPhim().getMaPhim() + " đã ngừng kinh doanh!");        
+        PhongChieu phong = layPhongTuRepository(suatChieu.getPhongChieu());
+        Phim phim = layPhimTuRepository(suatChieu.getPhim());
+        if (phong.getTrangThai() != TrangThaiPhongChieu.HOAT_DONG) 
+            throw new ValidationException("Phòng chiếu " + phong.getMaPhongChieu() + " hiện không hoạt động!");        
+        if (!phim.isDangKinhDoanh()) 
+            throw new ValidationException("Phim " + phim.getMaPhim() + " đã ngừng kinh doanh!");        
         if (suatChieu.getTrangThai() != TrangThaiSuatChieu.SAP_CHIEU) 
             throw new ValidationException("Suất chiếu mới phải ở trạng thái SAP_CHIEU!");       
         LocalDateTime batDau = suatChieu.getThoiGianBatDau();
         LocalDateTime ketThuc = suatChieu.getThoiGianKetThuc();
         kiemTraThoiGianTuongLai(batDau);
-        kiemTraThoiLuongPhim(suatChieu, batDau, ketThuc);
-        kiemTraTrungLich(suatChieu.getPhongChieu(), batDau, ketThuc, maSuat);
+        kiemTraThoiLuongPhim(phim, batDau, ketThuc);
+        kiemTraTrungLich(phong, batDau, ketThuc, maSuat);
+        suatChieu.capNhatPhongChieu(phong);
+        suatChieu.capNhatPhim(phim);
         suatChieuRepository.save(maSuat, suatChieu);
     }
 
@@ -146,7 +163,60 @@ public class SuatChieuService {
     }
 
     /**
-     * 5. Lấy các suất chiếu thuộc một phim.
+     * 5. Lấy các suất chiếu khách hàng có thể đặt vé.
+     *
+     * Khác với laySuatChieuSapChieu(), phương thức này còn kiểm tra phim và phòng chiếu của từng suất.
+     * Phương thức giữ nguyên hành vi cũ: mặc định sắp xếp theo thời gian bắt đầu tăng dần,
+     * bằng cách gọi bản overload với SapXepTheoThoiGian (Strategy Pattern).
+     *
+     * Tiền điều kiện:
+     * - Repository đã được khởi tạo hợp lệ.
+     *
+     * Hậu điều kiện:
+     * - Chỉ trả về suất chiếu thỏa mãn tất cả: trạng thái SAP_CHIEU; thời gian bắt đầu sau thời điểm hiện tại;
+     *   phim khác null và đang kinh doanh; phòng chiếu khác null và đang hoạt động.
+     * - Danh sách được sắp xếp theo thời gian bắt đầu tăng dần và là danh sách chỉ đọc.
+     * - Không thay đổi dữ liệu gốc.
+     *
+     * @return danh sách suất chiếu có thể đặt vé
+     */
+    public List<SuatChieu> laySuatChieuCoTheDatVe() {
+        return laySuatChieuCoTheDatVe(new SapXepTheoThoiGian());
+    }
+
+    /**
+     * 5b. Lấy các suất chiếu khách hàng có thể đặt vé, sắp xếp theo chiến lược được chọn (Strategy Pattern).
+     *
+     * Điều kiện lọc giống hệt laySuatChieuCoTheDatVe() không tham số; chỉ phần thuật toán sắp xếp
+     * được giao cho strategy.
+     *
+     * Quy trình:
+     * - Lọc các suất chiếu đáp ứng điều kiện đặt vé.
+     * - Truyền bản sao chỉ đọc của danh sách hợp lệ cho strategy.
+     * - Nhận danh sách đã sắp xếp và trả về dưới dạng danh sách chỉ đọc.
+     *
+     * Tiền điều kiện:
+     * - strategy không null.
+     *
+     * Hậu điều kiện:
+     * - Chỉ trả về suất chiếu thỏa mãn tất cả: trạng thái SAP_CHIEU; thời gian bắt đầu sau thời điểm hiện tại;
+     *   phim khác null và đang kinh doanh; phòng chiếu khác null và đang hoạt động.
+     * - Thứ tự kết quả do strategy quyết định; kết quả là danh sách chỉ đọc.
+     * - Không sắp xếp trực tiếp danh sách do Repository quản lý và không thay đổi dữ liệu gốc.
+     *
+     * @param strategy chiến lược sắp xếp (ví dụ SapXepTheoThoiGian, SapXepTheoGiaVe)
+     * @return danh sách suất chiếu có thể đặt vé đã sắp xếp
+     * @throws NullPointerException nếu strategy là null, hoặc strategy trả về null
+     */
+    public List<SuatChieu> laySuatChieuCoTheDatVe(SapXepSuatChieuStrategy strategy) {
+        Objects.requireNonNull(strategy, "Strategy sắp xếp không được null!");
+        List<SuatChieu> hopLe = Collections.unmodifiableList(layDanhSachCoTheDatVe());
+        List<SuatChieu> daSapXep = Objects.requireNonNull(strategy.sapXep(hopLe), "Strategy sắp xếp trả về null!");
+        return Collections.unmodifiableList(new ArrayList<>(daSapXep));
+    }
+
+    /**
+     * 6. Lấy các suất chiếu thuộc một phim.
      *
      * Tiền điều kiện:
      * - Mã phim không được null hoặc để trống.
@@ -166,7 +236,7 @@ public class SuatChieuService {
     }
 
     /**
-     * 6. Lấy các suất chiếu thuộc một phòng chiếu.
+     * 7. Lấy các suất chiếu thuộc một phòng chiếu.
      *
      * Tiền điều kiện:
      * - Mã phòng chiếu không được null hoặc để trống.
@@ -188,11 +258,11 @@ public class SuatChieuService {
     }
 
     /**
-     * 7. Cập nhật thời gian của một suất chiếu.
+     * 8. Cập nhật thời gian của một suất chiếu.
      *
      * Tiền điều kiện:
-     * - Suất chiếu tồn tại và đang ở trạng thái SAP_CHIEU.
-     * - Thời gian bắt đầu ở tương lai.
+     * - Suất chiếu tồn tại, đang ở trạng thái SAP_CHIEU và chưa đến giờ bắt đầu.
+     * - Thời gian bắt đầu mới ở tương lai.
      * - Thời gian kết thúc sau thời gian bắt đầu và đủ để chiếu phim.
      * - Phòng chiếu không bị trùng lịch.
      * - Suất chiếu chưa có vé đang được đặt.
@@ -213,31 +283,32 @@ public class SuatChieuService {
         kiemTraChoPhepSua(suat);
         kiemTraChuaCoVeDat(suat);
         kiemTraThoiGianTuongLai(batDau);
-        kiemTraThoiLuongPhim(suat, batDau, ketThuc);
+        kiemTraThoiLuongPhim(suat.getPhim(), batDau, ketThuc);
         kiemTraTrungLich(suat.getPhongChieu(), batDau, ketThuc, suat.getMaSuatChieu());
         suat.capNhatThoiGian(batDau, ketThuc);
         suatChieuRepository.update(suat.getMaSuatChieu(), suat);
     }
 
     /**
-     * 8. Cập nhật giá vé cơ bản của suất chiếu.
+     * 9. Cập nhật giá vé cơ bản của suất chiếu.
      *
      * Tiền điều kiện:
-     * - Suất chiếu tồn tại và đang ở trạng thái SAP_CHIEU.
+     * - Suất chiếu tồn tại, đang ở trạng thái SAP_CHIEU và chưa đến giờ bắt đầu.
+     * - Suất chiếu chưa có vé đang được đặt (để mọi khách của cùng một suất chiếu có cùng chính sách giá).
      * - Giá mới phải lớn hơn 0.
      *
      * Hậu điều kiện:
      * - Giá vé cơ bản của suất chiếu được cập nhật.
-     * - Giá đã lưu trong các vé được tạo trước đó không bị thay đổi.
      *
      * @param maSuatChieu mã suất chiếu
      * @param giaMoi giá vé cơ bản mới
-     * @throws ValidationException nếu giá mới không hợp lệ
+     * @throws ValidationException nếu giá mới không hợp lệ, suất chiếu không được phép sửa hoặc đã có vé được đặt
      * @throws EntityNotFoundException nếu không tìm thấy suất chiếu
      */
     public void capNhatGiaVeCoBan(String maSuatChieu, BigDecimal giaMoi) throws EntityNotFoundException, ValidationException {
         SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
         kiemTraChoPhepSua(suat);
+        kiemTraChuaCoVeDat(suat);
         try {
             suat.capNhatGiaVeCoBan(giaMoi);
         } catch (IllegalArgumentException | NullPointerException e) {
@@ -247,20 +318,22 @@ public class SuatChieuService {
     }
 
     /**
-     * 9. Đổi phòng chiếu của một suất chiếu.
+     * 10. Đổi phòng chiếu của một suất chiếu.
      *
      * Tiền điều kiện:
-     * - Suất chiếu tồn tại và đang ở trạng thái SAP_CHIEU.
-     * - Phòng mới không null và đang hoạt động.
+     * - Suất chiếu tồn tại, đang ở trạng thái SAP_CHIEU và chưa đến giờ bắt đầu.
+     * - Phòng mới không null và thực sự tồn tại trong Repository phòng chiếu (tìm theo mã).
+     * - Phòng mới (bản lưu trong Repository) đang hoạt động.
      * - Phòng mới không bị trùng lịch.
      * - Suất chiếu chưa có vé đang được đặt.
      *
      * Hậu điều kiện:
      * - Phòng chiếu được thay đổi nếu các điều kiện đều hợp lệ.
+     * - Suất chiếu được liên kết với đối tượng phòng lấy từ Repository, không phải đối tượng truyền vào.
      *
      * @param maSuatChieu mã suất chiếu cần đổi phòng
      * @param phongMoi phòng chiếu mới
-     * @throws ValidationException nếu phòng không hợp lệ hoặc suất chiếu không thể thay đổi
+     * @throws ValidationException nếu phòng không hợp lệ, không tồn tại hoặc suất chiếu không thể thay đổi
      * @throws EntityNotFoundException nếu không tìm thấy suất chiếu
      * @throws ScheduleConflictException nếu phòng mới bị trùng lịch
      */
@@ -271,18 +344,19 @@ public class SuatChieuService {
         SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
         kiemTraChoPhepSua(suat);
         kiemTraChuaCoVeDat(suat);
-        if (phongMoi.getTrangThai() != TrangThaiPhongChieu.HOAT_DONG) 
-            throw new ValidationException("Phòng chiếu " + phongMoi.getMaPhongChieu() + " hiện không hoạt động!");      
-        kiemTraTrungLich(phongMoi, suat.getThoiGianBatDau(), suat.getThoiGianKetThuc(), suat.getMaSuatChieu());
-        suat.capNhatPhongChieu(phongMoi);
+        PhongChieu phongTrongRepo = layPhongTuRepository(phongMoi);
+        if (phongTrongRepo.getTrangThai() != TrangThaiPhongChieu.HOAT_DONG) 
+            throw new ValidationException("Phòng chiếu " + phongTrongRepo.getMaPhongChieu() + " hiện không hoạt động!");      
+        kiemTraTrungLich(phongTrongRepo, suat.getThoiGianBatDau(), suat.getThoiGianKetThuc(), suat.getMaSuatChieu());
+        suat.capNhatPhongChieu(phongTrongRepo);
         suatChieuRepository.update(suat.getMaSuatChieu(), suat);
     }
 
     /**
-     * 10. Hủy suất chiếu mà không xóa dữ liệu.
+     * 11. Hủy suất chiếu mà không xóa dữ liệu.
      *
      * Tiền điều kiện:
-     * - Suất chiếu tồn tại và đang ở trạng thái SAP_CHIEU.
+     * - Suất chiếu tồn tại, đang ở trạng thái SAP_CHIEU và chưa đến giờ bắt đầu.
      * - Suất chiếu chưa có vé đang được đặt.
      *
      * Hậu điều kiện:
@@ -302,21 +376,23 @@ public class SuatChieuService {
     }
 
     /**
-     * 11. Cập nhật trạng thái suất chiếu theo trình tự thông thường: SAP_CHIEU -> DANG_CHIEU -> DA_KET_THUC.
+     * 12. Cập nhật trạng thái suất chiếu theo trình tự thông thường: SAP_CHIEU -> DANG_CHIEU -> DA_KET_THUC.
      *
-     * Hủy suất chiếu phải được thực hiện bằng huySuatChieu().
+     * Hủy suất chiếu phải được thực hiện bằng huySuatChieu(); không cho quay ngược hoặc nhảy bước trạng thái.
      *
      * Tiền điều kiện:
      * - Mã suất chiếu hợp lệ và tồn tại.
-     * - Trạng thái mới không null.
+     * - Trạng thái mới không null và không phải DA_HUY.
      * - Trạng thái mới là bước chuyển tiếp hợp lệ.
+     * - SAP_CHIEU -> DANG_CHIEU chỉ khi thời điểm hiện tại đã đạt hoặc vượt giờ bắt đầu.
+     * - DANG_CHIEU -> DA_KET_THUC chỉ khi thời điểm hiện tại đã đạt hoặc vượt giờ kết thúc.
      *
      * Hậu điều kiện:
-     * - Trạng thái suất chiếu được cập nhật nếu hợp lệ.
+     * - Trạng thái suất chiếu được cập nhật nếu hợp lệ; nếu bị từ chối, trạng thái không thay đổi.
      *
      * @param maSuatChieu mã suất chiếu
      * @param trangThai trạng thái mới
-     * @throws ValidationException nếu trạng thái chuyển đổi không hợp lệ
+     * @throws ValidationException nếu trạng thái chuyển đổi không hợp lệ hoặc chưa đến thời điểm chuyển
      * @throws EntityNotFoundException nếu không tìm thấy suất chiếu
      */
     public void capNhatTrangThai(String maSuatChieu, TrangThaiSuatChieu trangThai) throws ValidationException, EntityNotFoundException {
@@ -324,15 +400,24 @@ public class SuatChieuService {
             throw new ValidationException("Trạng thái suất chiếu không được null!");        
         SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
         TrangThaiSuatChieu hienTai = suat.getTrangThai();
-        boolean chuyenHopLe = (hienTai == TrangThaiSuatChieu.SAP_CHIEU && trangThai == TrangThaiSuatChieu.DANG_CHIEU) || (hienTai == TrangThaiSuatChieu.DANG_CHIEU && trangThai == TrangThaiSuatChieu.DA_KET_THUC);
-        if (!chuyenHopLe) 
-            throw new ValidationException("Chuyển trạng thái suất chiếu không hợp lệ!");        
+        LocalDateTime bayGio = LocalDateTime.now();
+        if (trangThai == TrangThaiSuatChieu.DA_HUY) 
+            throw new ValidationException("Không thể hủy suất chiếu bằng phương thức này, hãy dùng huySuatChieu()!");
+        if (hienTai == TrangThaiSuatChieu.SAP_CHIEU && trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
+            if (suat.getThoiGianBatDau() == null || bayGio.isBefore(suat.getThoiGianBatDau())) 
+                throw new ValidationException("Chưa đến giờ bắt đầu suất chiếu, không thể chuyển sang DANG_CHIEU!");
+        } else if (hienTai == TrangThaiSuatChieu.DANG_CHIEU && trangThai == TrangThaiSuatChieu.DA_KET_THUC) {
+            if (suat.getThoiGianKetThuc() == null || bayGio.isBefore(suat.getThoiGianKetThuc())) 
+                throw new ValidationException("Chưa đến giờ kết thúc suất chiếu, không thể chuyển sang DA_KET_THUC!");
+        } else {
+            throw new ValidationException("Chuyển trạng thái suất chiếu không hợp lệ!");
+        }
         suat.capNhatTrangThai(trangThai);
         suatChieuRepository.update(suat.getMaSuatChieu(), suat);
     }
 
     /**
-     * 12. Đếm tổng số suất chiếu hiện có.
+     * 13. Đếm tổng số suất chiếu hiện có.
      *
      * Tiền điều kiện:
      * - Repository đã được khởi tạo hợp lệ.
@@ -373,14 +458,14 @@ public class SuatChieuService {
     /**
      * Kiểm tra khoảng thời gian đủ dài để chiếu hết phim.
      */
-    private void kiemTraThoiLuongPhim(SuatChieu suat, LocalDateTime batDau, LocalDateTime ketThuc) throws ValidationException {
-        if (suat.getPhim() == null) 
+    private void kiemTraThoiLuongPhim(Phim phim, LocalDateTime batDau, LocalDateTime ketThuc) throws ValidationException {
+        if (phim == null) 
             throw new ValidationException("Suất chiếu chưa có thông tin phim!");        
         if (batDau == null || ketThuc == null) 
             throw new ValidationException("Thời gian bắt đầu và kết thúc không được null!");        
         if (!ketThuc.isAfter(batDau)) 
             throw new ValidationException("Thời gian kết thúc phải sau thời gian bắt đầu!");        
-        int thoiLuongPhim = suat.getPhim().getThoiLuong();
+        int thoiLuongPhim = phim.getThoiLuong();
         if (thoiLuongPhim <= 0) 
             throw new ValidationException("Thời lượng phim phải lớn hơn 0!");       
         Duration thoiLuongSuat = Duration.between(batDau, ketThuc);
@@ -390,12 +475,52 @@ public class SuatChieuService {
     }
 
     /**
-     * Chỉ cho phép sửa hoặc hủy suất chiếu ở trạng thái SAP_CHIEU.
+     * Lọc các suất chiếu khách hàng được phép đặt vé (chưa sắp xếp). Dùng chung cho mọi cách sắp xếp.
+     * Điều kiện: SAP_CHIEU, giờ bắt đầu ở tương lai, phim đang kinh doanh, phòng đang hoạt động.
+     * Trả về danh sách mới, không phải danh sách do Repository quản lý.
+     */
+    private List<SuatChieu> layDanhSachCoTheDatVe() {
+        LocalDateTime hienTai = LocalDateTime.now();
+        List<? extends SuatChieu> ketQua = suatChieuRepository.findAllBy(suat -> suat != null
+                && suat.getTrangThai() == TrangThaiSuatChieu.SAP_CHIEU
+                && suat.getThoiGianBatDau() != null && suat.getThoiGianBatDau().isAfter(hienTai)
+                && suat.getPhim() != null && suat.getPhim().isDangKinhDoanh()
+                && suat.getPhongChieu() != null && suat.getPhongChieu().getTrangThai() == TrangThaiPhongChieu.HOAT_DONG);
+        return new ArrayList<>(ketQua);
+    }
+
+    /**
+     * Chỉ cho phép sửa (đổi giờ, đổi phòng, đổi giá) hoặc hủy suất chiếu khi đồng thời:
+     * - trạng thái hiện tại là SAP_CHIEU;
+     * - thời gian bắt đầu vẫn ở tương lai (tránh trường hợp suất đã quá giờ nhưng trạng thái chưa kịp cập nhật).
      */
     private void kiemTraChoPhepSua(SuatChieu suat) throws ValidationException {
         if (suat.getTrangThai() != TrangThaiSuatChieu.SAP_CHIEU) {
             throw new ValidationException("Chỉ được thay đổi suất chiếu ở trạng thái sắp chiếu!");
         }
+        if (suat.getThoiGianBatDau() == null || !suat.getThoiGianBatDau().isAfter(LocalDateTime.now())) {
+            throw new ValidationException("Suất chiếu đã đến giờ bắt đầu, không thể thay đổi hoặc hủy!");
+        }
+    }
+
+    /**
+     * Lấy phòng chiếu thực sự đang lưu trong Repository theo mã của phòng được truyền vào.
+     * Từ chối nếu phòng không tồn tại trong hệ thống.
+     */
+    private PhongChieu layPhongTuRepository(PhongChieu phong) throws ValidationException {
+        String maPhong = kiemTraChuoiHopLe(phong.getMaPhongChieu(), "Mã phòng chiếu");
+        return phongChieuRepository.findById(maPhong)
+                .orElseThrow(() -> new ValidationException("Phòng chiếu " + maPhong + " không tồn tại trong hệ thống!"));
+    }
+
+    /**
+     * Lấy phim thực sự đang lưu trong Repository theo mã của phim được truyền vào.
+     * Từ chối nếu phim không tồn tại trong hệ thống.
+     */
+    private Phim layPhimTuRepository(Phim phim) throws ValidationException {
+        String maPhim = kiemTraChuoiHopLe(phim.getMaPhim(), "Mã phim");
+        return phimRepository.findById(maPhim)
+                .orElseThrow(() -> new ValidationException("Phim " + maPhim + " không tồn tại trong hệ thống!"));
     }
 
     /**
