@@ -25,16 +25,39 @@ import com.ctu.datvephim.repository.IGenericRepository;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DanhGiaService Unit Test")
 class DanhGiaServiceTest {
-    @Mock private IGenericRepository<DanhGiaPhim, String> danhGiaRepository;
-    @Mock private IGenericRepository<Phim, String> phimRepository;
-    private DanhGiaService danhGiaService;
+	@Mock
+	private IGenericRepository<DanhGiaPhim, String> danhGiaRepository;
+	@Mock
+	private IGenericRepository<Phim, String> phimRepository;
+	@Mock
+	private IGenericRepository<VeXemPhim, String> veRepository;
+	private DanhGiaService danhGiaService;
 
-    @BeforeEach
-    void setUp() {
-        // Truyền đúng từng Mock Repository vào constructor.
-        // Tránh nhầm Mock khi nhiều Repository có cùng kiểu IGenericRepository.
-        danhGiaService = new DanhGiaService(danhGiaRepository, phimRepository);
-    }
+	@BeforeEach
+	void setUp() {
+	    danhGiaService = new DanhGiaService(danhGiaRepository, phimRepository, veRepository);
+	    // Khách hàng đã xem phim P001.
+	    KhachHang khachDaXem = khach("KH01");
+	    Phim phimDaXem = mock(Phim.class);
+	    lenient().when(phimDaXem.getMaPhim()).thenReturn("P001");
+	    // Suất chiếu đã kết thúc trong quá khứ.
+	    SuatChieu suatDaKetThuc = mock(SuatChieu.class);
+	    lenient().when(suatDaKetThuc.getPhim()).thenReturn(phimDaXem);
+	    lenient().when(suatDaKetThuc.getTrangThai()).thenReturn(TrangThaiSuatChieu.DA_KET_THUC);
+	    lenient().when(suatDaKetThuc.getThoiGianKetThuc()).thenReturn(LocalDateTime.now().minusDays(1));
+	    // Vé thuộc khách hàng, đúng phim và chưa bị hủy.
+	    VeXemPhim veHopLe = mock(VeXemPhim.class);
+	    lenient().when(veHopLe.getKhachHang()).thenReturn(khachDaXem);
+	    lenient().when(veHopLe.getSuatChieu()).thenReturn(suatDaKetThuc);
+	    lenient().when(veHopLe.getTrangThai()).thenReturn(TrangThaiVe.DA_DAT);
+	    // Mô phỏng Repository lọc vé theo Predicate thực tế.
+	    lenient().when(veRepository.findAllBy(
+	        ArgumentMatchers.<Predicate<? super VeXemPhim>>any())).thenAnswer(invocation -> {
+
+	        Predicate<? super VeXemPhim> dieuKien = invocation.getArgument(0);
+	        return dieuKien.test(veHopLe) ? List.of(veHopLe) : List.of();
+	    });
+	}
 
     // ==================== PHƯƠNG THỨC HỖ TRỢ ====================
     private KhachHang khach(String id) {
@@ -42,8 +65,7 @@ class DanhGiaServiceTest {
                 "Nguyen Van A", "a@example.com", "0901234567", LocalDate.of(2000, 1, 1), "CT", "Nam");
     }
     private Phim phim(String id) {
-        return new Phim(id, "Phim A", LocalDate.of(2025, 1, 1), 120,
-                "Dao dien", "VN", "", null, 0, List.of(), List.of(), true);
+        return new Phim(id, "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
     }
     private DanhGiaPhim danhGia(String id, KhachHang kh, Phim phim, int diem, int ngayTruoc) {
         return new DanhGiaPhim(id, kh, phim, diem, "Hay", LocalDateTime.now().minusDays(ngayTruoc));
@@ -72,25 +94,29 @@ class DanhGiaServiceTest {
     void constructor_HopLe() {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertNotNull(new DanhGiaService(danhGiaRepository, phimRepository));
+        assertNotNull(new DanhGiaService(danhGiaRepository, phimRepository, veRepository));
     }
     @Test @DisplayName("Constructor - Repository đánh giá null")
     void constructor_DanhGiaNull() {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new DanhGiaService(null, phimRepository));
+        assertThrows(NullPointerException.class, () -> new DanhGiaService(null, phimRepository, veRepository));
     }
     @Test @DisplayName("Constructor - Repository phim null")
     void constructor_PhimNull() {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new DanhGiaService(danhGiaRepository, null));
+        assertThrows(NullPointerException.class, () -> new DanhGiaService(danhGiaRepository, null, veRepository));
     }
     @Test @DisplayName("Constructor - cả hai Repository null")
     void constructor_CaHaiNull() {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new DanhGiaService(null, null));
+        assertThrows(NullPointerException.class, () -> new DanhGiaService(null, null, veRepository));
+    }
+    @Test
+    void constructor_VeRepositoryNull() {
+        assertThrows(NullPointerException.class, () -> new DanhGiaService(danhGiaRepository, phimRepository, null));
     }
 
     // ==================== 1. GỬI ĐÁNH GIÁ ====================
@@ -245,17 +271,50 @@ class DanhGiaServiceTest {
         assertThrows(DuplicateKeyException.class, () -> danhGiaService.guiDanhGia(khach("KH01"), "P001", 4, "Hay"));
         verify(danhGiaRepository, never()).deleteById(anyString()); verify(phimRepository, never()).update(anyString(), any());
     }
-    @Test @DisplayName("Gửi đánh giá - lỗi xóa bù sẽ thay thế Exception ban đầu")
+    @Test
+    @DisplayName("Lỗi xóa bù được ghi nhận trong suppressed exception")
     void gui_LoiXoaBu() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        Phim p = phim("P001"); timPhim(p); khoDanhGia(List.of());
+        Phim p = phim("P001");
+        timPhim(p);
+        khoDanhGia(List.of());
         doThrow(new IllegalStateException("loi thong ke")).when(phimRepository).update(eq("P001"), same(p));
         when(danhGiaRepository.deleteById(anyString())).thenThrow(new IllegalArgumentException("loi xoa bu"));
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> danhGiaService.guiDanhGia(khach("KH01"), "P001", 4, "Hay"));
-        assertEquals("loi xoa bu", e.getMessage());
+        IllegalStateException e = assertThrows(
+            IllegalStateException.class, () -> danhGiaService.guiDanhGia(khach("KH01"), "P001", 4, "Hay")
+        );
+        assertEquals("loi thong ke", e.getMessage());
+        assertEquals(1, e.getSuppressed().length);
+        assertInstanceOf(IllegalArgumentException.class, e.getSuppressed()[0]);
+        assertEquals("loi xoa bu", e.getSuppressed()[0].getMessage());
     }
+    
+
+	@Test
+	@DisplayName("Không cho đánh giá khi khách hàng chưa có vé")
+	void gui_ChuaCoVe_KhongDuocDanhGia() throws Exception {
+	
+	    Phim p = phim("P001");
+	    timPhim(p);
+	
+	    // Giả lập Repository không tìm thấy vé hợp lệ.
+	    // doReturn tránh kích hoạt Answer đã tạo trong setUp().
+	    doReturn(List.of())
+	        .when(veRepository)
+	        .findAllBy(
+	            ArgumentMatchers.<Predicate<? super VeXemPhim>>any()
+	        );
+	
+	    assertThrows(
+	        BookingNotAllowedException.class,
+	        () -> danhGiaService.guiDanhGia(
+	            khach("KH01"), "P001", 5, "Hay"
+	        )
+	    );
+	
+	    verify(danhGiaRepository, never())
+	        .save(anyString(), any(DanhGiaPhim.class));
+	}
+
 
     // ==================== 2. CẬP NHẬT ĐÁNH GIÁ ====================
     @Test @DisplayName("Cập nhật đánh giá hợp lệ và tính lại thống kê")
@@ -337,36 +396,116 @@ class DanhGiaServiceTest {
         danhGiaService.capNhatDanhGia("DG01", kh, 5, "Nam"); assertEquals(5, dg.getDiem());
         verify(phimRepository, times(2)).update("P001", p);
     }
-    @Test @DisplayName("Cập nhật - lỗi Repository đánh giá, đối tượng trong bộ nhớ đã thay đổi")
-    void capNhat_LoiUpdateDanhGia() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        KhachHang kh = khach("KH01"); DanhGiaPhim dg = danhGia("DG01", kh, phim("P001"), 2, 1);
-        when(danhGiaRepository.findById("DG01")).thenReturn(Optional.of(dg));
-        doThrow(new EntityNotFoundException("loi")).when(danhGiaRepository).update("DG01", dg);
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(EntityNotFoundException.class, () -> danhGiaService.capNhatDanhGia("DG01", kh, 4, "Moi"));
-        assertEquals(4, dg.getDiem()); assertEquals("Moi", dg.getNoiDung());
-        verify(phimRepository, never()).update(anyString(), any());
-    }
-    @Test @DisplayName("Cập nhật - lỗi Repository phim, đánh giá đã cập nhật")
-    void capNhat_LoiUpdatePhim() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        KhachHang kh = khach("KH01"); Phim p = phim("P001"); DanhGiaPhim dg = danhGia("DG01", kh, p, 2, 1);
-        when(danhGiaRepository.findById("DG01")).thenReturn(Optional.of(dg)); locDanhGia(List.of(dg));
-        doThrow(new EntityNotFoundException("loi")).when(phimRepository).update("P001", p);
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(EntityNotFoundException.class, () -> danhGiaService.capNhatDanhGia("DG01", kh, 4, "Moi"));
-        assertEquals(4, dg.getDiem()); verify(danhGiaRepository).update("DG01", dg);
-    }
-    @Test @DisplayName("Cập nhật - đánh giá có phim null gây lỗi khi cập nhật thống kê")
-    void capNhat_PhimNull() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        KhachHang kh = khach("KH01"); DanhGiaPhim dg = mock(DanhGiaPhim.class);
-        when(dg.getKhachHang()).thenReturn(kh); when(danhGiaRepository.findById("DG01")).thenReturn(Optional.of(dg));
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> danhGiaService.capNhatDanhGia("DG01", kh, 4, "Moi"));
-        verify(danhGiaRepository).update("DG01", dg);
-    }
+
+	@Test
+	@DisplayName("Lỗi cập nhật Repository đánh giá phải hoàn tác dữ liệu")
+	void capNhat_LoiUpdateDanhGia() throws Exception {
+	
+	    KhachHang kh = khach("KH01");
+	
+	    DanhGiaPhim dg = danhGia(
+	        "DG01", kh, phim("P001"), 2, 1
+	    );
+	
+	    when(danhGiaRepository.findById("DG01"))
+	        .thenReturn(Optional.of(dg));
+	
+	    // Giả lập Repository cập nhật thất bại.
+	    doThrow(new EntityNotFoundException("loi"))
+	        .when(danhGiaRepository)
+	        .update("DG01", dg);
+	
+	    EntityNotFoundException e = assertThrows(
+	        EntityNotFoundException.class,
+	        () -> danhGiaService.capNhatDanhGia(
+	            "DG01", kh, 4, "Moi"
+	        )
+	    );
+	
+	    assertEquals("loi", e.getMessage());
+	
+	    // Đối tượng được khôi phục về trạng thái ban đầu.
+	    assertEquals(2, dg.getDiem());
+	    assertEquals("Hay", dg.getNoiDung());
+	
+	    // Một lần cập nhật mới và một lần thử hoàn tác.
+	    verify(danhGiaRepository, times(2))
+	        .update("DG01", dg);
+	
+	    verify(phimRepository, never())
+	        .update(anyString(), any());
+	}
+
+
+	@Test
+	@DisplayName("Lỗi cập nhật phim phải khôi phục đánh giá cũ")
+	void capNhat_LoiUpdatePhim() throws Exception {
+	
+	    KhachHang kh = khach("KH01");
+	    Phim p = phim("P001");
+	
+	    DanhGiaPhim dg = danhGia(
+	        "DG01", kh, p, 2, 1
+	    );
+	
+	    when(danhGiaRepository.findById("DG01"))
+	        .thenReturn(Optional.of(dg));
+	
+	    locDanhGia(List.of(dg));
+	
+	    // Giả lập lỗi khi cập nhật thống kê phim.
+	    doThrow(new EntityNotFoundException("loi"))
+	        .when(phimRepository)
+	        .update("P001", p);
+	
+	    assertThrows(
+	        EntityNotFoundException.class,
+	        () -> danhGiaService.capNhatDanhGia(
+	            "DG01", kh, 4, "Moi"
+	        )
+	    );
+	
+	    // Đánh giá được khôi phục sau khi cập nhật phim thất bại.
+	    assertEquals(2, dg.getDiem());
+	    assertEquals("Hay", dg.getNoiDung());
+	
+	    // Cập nhật đánh giá, sau đó cập nhật lại để hoàn tác.
+	    verify(danhGiaRepository, times(2))
+	        .update("DG01", dg);
+	
+	    verify(phimRepository)
+	        .update("P001", p);
+	}
+
+	@Test
+	@DisplayName("Cập nhật đánh giá thiếu phim phải bị từ chối")
+	void capNhat_PhimNull() throws Exception {
+	
+	    KhachHang kh = khach("KH01");
+	
+	    DanhGiaPhim dg = mock(DanhGiaPhim.class);
+	
+	    when(dg.getKhachHang())
+	        .thenReturn(kh);
+	
+	    when(danhGiaRepository.findById("DG01"))
+	        .thenReturn(Optional.of(dg));
+	
+	    assertThrows(
+	        NullPointerException.class,
+	        () -> danhGiaService.capNhatDanhGia(
+	            "DG01", kh, 4, "Moi"
+	        )
+	    );
+	
+	    // Không cập nhật dữ liệu khi thông tin phim bị thiếu.
+	    verify(danhGiaRepository, never())
+	        .update(anyString(), any());
+	
+	    verify(phimRepository, never())
+	        .update(anyString(), any());
+	}
+
 
     // ==================== 3. LẤY ĐÁNH GIÁ THEO PHIM ====================
     @Test @DisplayName("Lấy đánh giá - lọc đúng phim và sắp xếp mới nhất trước")

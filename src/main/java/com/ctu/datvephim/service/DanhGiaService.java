@@ -145,38 +145,78 @@ public class DanhGiaService {
      * @throws IllegalArgumentException nếu dữ liệu đầu vào không hợp lệ
      * @throws NullPointerException nếu khách hàng là null hoặc đánh giá không liên kết với phim
      */
-    public synchronized void capNhatDanhGia(String maDanhGia, KhachHang khachHang, int diem, String noiDung)
-            throws EntityNotFoundException, BookingNotAllowedException {
-        Objects.requireNonNull(khachHang, "Khách hàng không được null!");
-        if (!khachHang.isTaiKhoanHoatDong()) 
-            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");
-        
-        String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDanhGia, "Mã đánh giá");
-        DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
 
-        if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
-            throw new BookingNotAllowedException("Khách hàng không có quyền sửa đánh giá này!");
-        
-        Phim phim = Objects.requireNonNull(danhGia.getPhim(), "Đánh giá không được thiếu thông tin phim!");
-        int diemCu = danhGia.getDiem();
-        String noiDungCu = danhGia.getNoiDung();
+public synchronized void capNhatDanhGia(
+        String maDanhGia,
+        KhachHang khachHang,
+        int diem,
+        String noiDung)
+        throws EntityNotFoundException, BookingNotAllowedException {
 
+    Objects.requireNonNull(
+            khachHang, "Khách hàng không được null!");
+
+    if (!khachHang.isTaiKhoanHoatDong()) {
+        throw new BookingNotAllowedException(
+                "Tài khoản khách hàng không hoạt động!");
+    }
+
+    String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(
+            maDanhGia, "Mã đánh giá");
+
+    DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe)
+            .orElseThrow(() -> new EntityNotFoundException(
+                    "Không tìm thấy đánh giá: " + maHopLe));
+
+    if (danhGia.getKhachHang() == null
+            || !danhGia.getKhachHang().getId()
+                    .equals(khachHang.getId())) {
+
+        throw new BookingNotAllowedException(
+                "Khách hàng không có quyền sửa đánh giá này!");
+    }
+
+    Phim phim = Objects.requireNonNull(
+            danhGia.getPhim(),
+            "Đánh giá không được thiếu thông tin phim!");
+
+    // Lưu trạng thái cũ để hoàn tác nếu Repository gặp lỗi.
+    int diemCu = danhGia.getDiem();
+    String noiDungCu = danhGia.getNoiDung();
+
+    // Model kiểm tra đầu vào trước khi thay đổi dữ liệu.
+    // Điểm không hợp lệ sẽ bị từ chối ngay tại đây,
+    // không thực hiện cập nhật hoặc rollback Repository.
+    danhGia.capNhatDanhGia(diem, noiDung);
+
+    try {
+        // Lưu đánh giá đã cập nhật.
+        danhGiaRepository.update(maHopLe, danhGia);
+
+        // Tính lại điểm trung bình của phim.
+        capNhatThongKePhim(phim);
+
+    } catch (EntityNotFoundException | RuntimeException loiGoc) {
+
+        // Khôi phục trạng thái đánh giá ban đầu.
         try {
-            // Model tự kiểm tra điểm và chuẩn hóa nội dung trước khi cập nhật Repository.
-            danhGia.capNhatDanhGia(diem, noiDung);
+            danhGia.capNhatDanhGia(diemCu, noiDungCu);
             danhGiaRepository.update(maHopLe, danhGia);
-            capNhatThongKePhim(phim);
-        } catch (EntityNotFoundException | RuntimeException loiGoc) {
-            // InMemoryRepository giữ tham chiếu đối tượng; cần khôi phục cả object trong bộ nhớ.
-            try {
-                danhGia.capNhatDanhGia(diemCu, noiDungCu);
-                danhGiaRepository.update(maHopLe, danhGia);
-            } catch (EntityNotFoundException | RuntimeException loiHoanTac) {
+
+        } catch (EntityNotFoundException | RuntimeException loiHoanTac) {
+
+            // Không thể thêm chính exception vào suppressed
+            // của nó vì sẽ gây Self-suppression not permitted.
+            if (loiHoanTac != loiGoc) {
                 loiGoc.addSuppressed(loiHoanTac);
             }
-            throw loiGoc;
         }
+
+        // Giữ lại ngoại lệ gốc để bên gọi biết nguyên nhân.
+        throw loiGoc;
     }
+}
+
 
     /**
      * 3. Xóa đánh giá do chính khách hàng sở hữu và cập nhật lại thống kê phim.
