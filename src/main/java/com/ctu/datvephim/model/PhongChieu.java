@@ -36,12 +36,11 @@ public class PhongChieu {
      *
      * @param maPhongChieu mã phòng chiếu
      * @param tenPhongChieu tên phòng chiếu
-     * @param loaiPhongChieu loại phòng chiếu (hiện chưa được sử dụng)
      * @param trangThai trạng thái ban đầu của phòng chiếu
      * @throws NullPointerException nếu trangThai là null
      * @throws IllegalArgumentException nếu mã hoặc tên phòng chiếu rỗng
      */
-    public PhongChieu(String maPhongChieu, String tenPhongChieu, String loaiPhongChieu, TrangThaiPhongChieu trangThai) {
+    public PhongChieu(String maPhongChieu, String tenPhongChieu, TrangThaiPhongChieu trangThai) {
         this.maPhongChieu = ValidationUtils.kiemTraChuoiBatBuoc(maPhongChieu, "Mã phòng chiếu");
         this.tenPhongChieu = ValidationUtils.kiemTraChuoiBatBuoc(tenPhongChieu, "Tên phòng chiếu");
         this.trangThai = Objects.requireNonNull(trangThai, "Trạng thái phòng chiếu không được null!");
@@ -167,7 +166,27 @@ public class PhongChieu {
             throw new IllegalArgumentException("Mã ghế đã tồn tại trong phòng chiếu này!");
         danhSachGhe.add(ghe);
     }
-
+ // Xóa ghế khỏi phòng
+    /**
+     * Xóa một ghế khỏi phòng chiếu theo mã ghế.
+     *
+     * Tiền điều kiện:
+     * - Mã ghế không null và không chỉ chứa khoảng trắng.
+     * - Mã ghế đang tồn tại trong danh sách ghế của phòng chiếu.
+     *
+     * Hậu điều kiện:
+     * - Ghế được loại khỏi danh sách ghế; số lượng ghế của phòng chiếu giảm đi 1.
+     * - Phương thức không kiểm tra vé hoặc suất chiếu liên quan; các ràng buộc này do tầng dịch vụ xử lý.
+     *
+     * @param maGhe mã ghế cần xóa
+     * @throws IllegalArgumentException nếu mã ghế rỗng hoặc không tồn tại trong phòng chiếu
+     */
+    public void xoaGhe(String maGhe) {
+        String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
+        boolean daXoa = danhSachGhe.removeIf(gheHienTai -> gheHienTai.getMaGhe().equals(maHopLe));
+        if (!daXoa)
+            throw new IllegalArgumentException("Không tìm thấy ghế " + maHopLe + " trong phòng chiếu này!");
+    }
     // So sánh phòng chiếu theo mã
     /**
      * So sánh hai đối tượng theo mã định danh.
