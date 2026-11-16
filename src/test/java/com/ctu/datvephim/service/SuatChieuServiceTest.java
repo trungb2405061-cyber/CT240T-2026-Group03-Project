@@ -48,6 +48,10 @@ class SuatChieuServiceTest {
     private IGenericRepository<SuatChieu, String> suatChieuRepository;
     @Mock
     private IGenericRepository<VeXemPhim, String> veRepository;
+    @Mock
+    private IGenericRepository<PhongChieu, String> phongChieuRepository;
+    @Mock
+    private IGenericRepository<Phim, String> phimRepository;
 
     // Không dùng @InjectMocks: service có 2 Repository cùng kiểu IGenericRepository (khác tham số generic),
     // Mockito tiêm theo kiểu nên có thể tiêm nhầm. Vì vậy khởi tạo thủ công trong setUp().
@@ -58,7 +62,7 @@ class SuatChieuServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SuatChieuService(suatChieuRepository, veRepository);
+        service = new SuatChieuService(suatChieuRepository, veRepository, phongChieuRepository, phimRepository);
         batDau = LocalDateTime.now().plusDays(1);
         ketThuc = batDau.plusMinutes(150);
     }
@@ -70,13 +74,15 @@ class SuatChieuServiceTest {
         when(phim.getMaPhim()).thenReturn(ma);
         when(phim.getThoiLuong()).thenReturn(thoiLuong);
         when(phim.isDangKinhDoanh()).thenReturn(dangKinhDoanh);
+        when(phimRepository.findById(ma)).thenReturn(Optional.of(phim));
         return phim;
     }
 
-    private PhongChieu taoPhong(String ma, TrangThaiPhongChieu tt) {
+    private PhongChieu taoPhong(String ma, TrangThaiPhongChieu trangThai) {
         PhongChieu phong = mock(PhongChieu.class);
         when(phong.getMaPhongChieu()).thenReturn(ma);
-        when(phong.getTrangThai()).thenReturn(tt);
+        when(phong.getTrangThai()).thenReturn(trangThai);
+        when(phongChieuRepository.findById(ma)).thenReturn(Optional.of(phong));
         return phong;
     }
 
@@ -140,30 +146,39 @@ class SuatChieuServiceTest {
     // ===================== 0. CONSTRUCTOR =====================
 
     @Test
-    @DisplayName("0.1 Hai Repository hợp lệ")
+    @DisplayName("Khởi tạo với bốn Repository hợp lệ")
     void testConstructor_HopLe_KhoiTaoThanhCong() {
-        // Arrange: không cần chuẩn bị thêm dữ liệu
-
-        // Act & Assert
-        assertNotNull(new SuatChieuService(suatChieuRepository, veRepository));
+        assertNotNull(new SuatChieuService(suatChieuRepository, veRepository, phongChieuRepository, phimRepository));
     }
 
     @Test
-    @DisplayName("0.2 Repository suất chiếu null")
+    @DisplayName("Repository suất chiếu null")
     void testConstructor_SuatRepoNull_NemNullPointerException() {
-        // Arrange: không cần chuẩn bị thêm dữ liệu
-
-        // Act & Assert
-        assertThrows(NullPointerException.class, () -> new SuatChieuService(null, veRepository));
+        assertThrows(NullPointerException.class,
+            () -> new SuatChieuService(null, veRepository, phongChieuRepository, phimRepository)
+        );
     }
 
     @Test
-    @DisplayName("0.3 Repository vé null")
+    @DisplayName("Repository vé null")
     void testConstructor_VeRepoNull_NemNullPointerException() {
-        // Arrange: không cần chuẩn bị thêm dữ liệu
+        assertThrows(NullPointerException.class,
+            () -> new SuatChieuService(suatChieuRepository, null, phongChieuRepository, phimRepository)
+        );
+    }
+    
+    @Test
+    @DisplayName("Constructor từ chối Repository phim hoặc phòng null")
+    void testConstructor_RepositoryMoiNull() {
 
-        // Act & Assert
-        assertThrows(NullPointerException.class, () -> new SuatChieuService(suatChieuRepository, null));
+        assertThrows(NullPointerException.class,
+            () -> new SuatChieuService(suatChieuRepository, veRepository, null, phimRepository)
+        );
+
+        assertThrows(NullPointerException.class,
+            () -> new SuatChieuService(
+                suatChieuRepository, veRepository, phongChieuRepository, null)
+        );
     }
 
     // ===================== 1. themSuatChieu() =====================
@@ -1050,21 +1065,39 @@ class SuatChieuServiceTest {
 
     // ===================== 8. capNhatGiaVeCoBan() =====================
 
-    @Test
-    @DisplayName("8.1 Cập nhật giá hợp lệ")
-    void testCapNhatGiaVeCoBan_HopLe_CapNhatVaUpdate() throws Exception {
-        // Arrange
-        SuatChieu suat = suatHopLe("SC01");
-        giaLapSuatTimThay("SC01", suat);
-        BigDecimal gia = new BigDecimal("100000");
+	@Test
+	@DisplayName("8.1 Cập nhật giá hợp lệ")
+	void testCapNhatGiaVeCoBan_HopLe_CapNhatVaUpdate()
+	        throws Exception {
+	
+	    // Arrange
+	    SuatChieu suat = suatHopLe("SC01");
+	
+	    giaLapSuatTimThay("SC01", suat);
+	
+	    // Suất chưa có vé đang đặt.
+	    khongCoVe();
+	
+	    BigDecimal gia = new BigDecimal("100000");
+	
+	    // Act
+	    assertDoesNotThrow(
+	        () -> service.capNhatGiaVeCoBan("SC01", gia)
+	    );
+	
+	    // Assert
+	    verify(suat).capNhatGiaVeCoBan(gia);
+	
+	    verify(suatChieuRepository, times(1))
+	        .update("SC01", suat);
+	
+	    // Service phải kiểm tra vé trước khi cho đổi giá.
+	    verify(veRepository, times(1))
+	        .findAllBy(
+	            ArgumentMatchers.<Predicate<? super VeXemPhim>>any()
+	        );
+	}
 
-        // Act & Assert
-        assertDoesNotThrow(() -> service.capNhatGiaVeCoBan("SC01", gia));
-
-        verify(suat).capNhatGiaVeCoBan(gia);
-        verify(suatChieuRepository, times(1)).update("SC01", suat);
-        verifyNoInteractions(veRepository);
-    }
 
     @ParameterizedTest
     @NullAndEmptySource
@@ -1417,31 +1450,68 @@ class SuatChieuServiceTest {
         return suat;
     }
 
-    @Test
-    @DisplayName("11.1 SAP_CHIEU → DANG_CHIEU")
-    void testCapNhatTrangThai_SapChieuSangDangChieu_ThanhCong() throws Exception {
-        // Arrange
-        SuatChieu suat = suatCoTrangThai(TrangThaiSuatChieu.SAP_CHIEU);
+	@Test
+	@DisplayName("11.1 SAP_CHIEU sang DANG_CHIEU khi đã đến giờ")
+	void testCapNhatTrangThai_SapChieuSangDangChieu_ThanhCong()
+	        throws Exception {
+	
+	    // Arrange
+	    SuatChieu suat = suatCoTrangThai(
+	        TrangThaiSuatChieu.SAP_CHIEU
+	    );
+	
+	    // Suất chiếu đã bắt đầu cách đây một phút.
+	    when(suat.getThoiGianBatDau())
+	        .thenReturn(LocalDateTime.now().minusMinutes(1));
+	
+	    // Act
+	    assertDoesNotThrow(
+	        () -> service.capNhatTrangThai(
+	            "SC01", TrangThaiSuatChieu.DANG_CHIEU
+	        )
+	    );
+	
+	    // Assert
+	    verify(suat)
+	        .capNhatTrangThai(
+	            TrangThaiSuatChieu.DANG_CHIEU
+	        );
+	
+	    verify(suatChieuRepository, times(1))
+	        .update("SC01", suat);
+	}
 
-        // Act & Assert
-        assertDoesNotThrow(() -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DANG_CHIEU));
+	@Test
+	@DisplayName("11.2 DANG_CHIEU sang DA_KET_THUC khi hết giờ")
+	void testCapNhatTrangThai_DangChieuSangDaKetThuc_ThanhCong()
+	        throws Exception {
+	
+	    // Arrange
+	    SuatChieu suat = suatCoTrangThai(
+	        TrangThaiSuatChieu.DANG_CHIEU
+	    );
+	
+	    // Suất chiếu đã kết thúc một phút trước.
+	    when(suat.getThoiGianKetThuc())
+	        .thenReturn(LocalDateTime.now().minusMinutes(1));
+	
+	    // Act
+	    assertDoesNotThrow(
+	        () -> service.capNhatTrangThai(
+	            "SC01", TrangThaiSuatChieu.DA_KET_THUC
+	        )
+	    );
+	
+	    // Assert
+	    verify(suat)
+	        .capNhatTrangThai(
+	            TrangThaiSuatChieu.DA_KET_THUC
+	        );
+	
+	    verify(suatChieuRepository, times(1))
+	        .update("SC01", suat);
+	}
 
-        verify(suat).capNhatTrangThai(TrangThaiSuatChieu.DANG_CHIEU);
-        verify(suatChieuRepository, times(1)).update("SC01", suat);
-    }
-
-    @Test
-    @DisplayName("11.2 DANG_CHIEU → DA_KET_THUC")
-    void testCapNhatTrangThai_DangChieuSangDaKetThuc_ThanhCong() throws Exception {
-        // Arrange
-        SuatChieu suat = suatCoTrangThai(TrangThaiSuatChieu.DANG_CHIEU);
-
-        // Act & Assert
-        assertDoesNotThrow(() -> service.capNhatTrangThai("SC01", TrangThaiSuatChieu.DA_KET_THUC));
-
-        verify(suat).capNhatTrangThai(TrangThaiSuatChieu.DA_KET_THUC);
-        verify(suatChieuRepository, times(1)).update("SC01", suat);
-    }
 
     @Test
     @DisplayName("11.3 Trạng thái mới null")

@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,18 +22,24 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.Phim;
+import com.ctu.datvephim.model.SuatChieu;
 import com.ctu.datvephim.repository.IGenericRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MovieService Unit Test")
 class MovieServiceTest {
-    // Repository giả lập
-    @Mock
-    private IGenericRepository<Phim, String> phimRepository;
-    
-    // MovieService thật cần được kiểm thử
-    @InjectMocks
-    private MovieService movieService;
+	@Mock
+	private IGenericRepository<Phim, String> phimRepository;
+
+	@Mock
+	private IGenericRepository<SuatChieu, String> suatChieuRepository;
+
+	private MovieService movieService;
+
+	@BeforeEach
+	void setUp() {
+	    movieService = new MovieService(phimRepository, suatChieuRepository);
+	}
 
     // ======================= CÁC PHƯƠNG THỨC HỖ TRỢ =======================
     
@@ -81,17 +88,17 @@ class MovieServiceTest {
     void testConstructor_RepositoryHopLe() {
         // Arrange
         // Act
-        MovieService service = new MovieService(phimRepository);
+        MovieService service = new MovieService(phimRepository, suatChieuRepository);
         // Assert
         assertNotNull(service);
     }
 
     @Test
-    @DisplayName("Khởi tạo MovieService với Repository null")
+    @DisplayName("Constructor từ chối Repository null")
     void testConstructor_RepositoryNull_ThrowsException() {
-        // Arrange
-        // Act & Assert
-        assertThrows(NullPointerException.class, () -> new MovieService(null));
+
+        assertThrows(NullPointerException.class, () -> new MovieService(null, suatChieuRepository));
+        assertThrows(NullPointerException.class, () -> new MovieService(phimRepository, null));
     }
 
     // ======================= 2. KIỂM THỬ themPhim() =======================
@@ -323,14 +330,23 @@ class MovieServiceTest {
     // ======================= 7. KIỂM THỬ capNhatPhim() =======================
 
     @Test
-    @DisplayName("Cập nhật phim hợp lệ thành công")
+    @DisplayName("Cập nhật thông tin phim thành công")
     void testCapNhatPhim_ThanhCong() throws Exception {
-        // Arrange
-        Phim phim = taoPhimCoMa("P001");
-        // Act
-        movieService.capNhatPhim(phim);
-        // Assert
-        verify(phimRepository, times(1)).update("P001", phim);
+
+        Phim phimHienTai = new Phim("P001", "Ten cu",
+            java.time.LocalDate.of(2025, 1, 1),
+            120, "Dao dien", "VN", "",
+            null, List.of(), List.of(), true);
+
+        Phim phimCapNhat = new Phim("P001", "Ten moi",
+            java.time.LocalDate.of(2025, 1, 1),
+            120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
+
+        when(phimRepository.findById("P001")).thenReturn(Optional.of(phimHienTai));
+        movieService.capNhatPhim(phimCapNhat);
+        assertEquals("Ten moi", phimHienTai.getTenPhim());
+
+        verify(phimRepository).update("P001", phimHienTai);
     }
 
     @Test
@@ -353,28 +369,27 @@ class MovieServiceTest {
     }
 
     @Test
-    @DisplayName("Cập nhật phim không tồn tại - Ném EntityNotFoundException")
-    void testCapNhatPhim_KhongTimThay_ThrowsException() throws Exception {
-        // Arrange
+    @DisplayName("Không thể cập nhật phim không tồn tại")
+    void testCapNhatPhim_KhongTimThay_ThrowsException() throws EntityNotFoundException {
+
         Phim phim = taoPhimCoMa("P999");
-        doThrow(new EntityNotFoundException("Không tìm thấy phim")).when(phimRepository).update("P999", phim);
-        // Act & Assert
+        when(phimRepository.findById("P999")).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> movieService.capNhatPhim(phim));
+        verify(phimRepository, never()).update(anyString(), any(Phim.class));
     }
 
     // ======================= 8. KIỂM THỬ ngungKinhDoanh() =======================
 
     @Test
-    @DisplayName("Ngừng kinh doanh phim thành công")
+    @DisplayName("Ngừng kinh doanh khi không có suất chiếu cản trở")
     void testNgungKinhDoanh_ThanhCong() throws Exception {
-        // Arrange
+
         Phim phim = taoPhimCoMa("P001");
         when(phimRepository.findById("P001")).thenReturn(Optional.of(phim));
-        // Act
+        when(suatChieuRepository.findAllBy(ArgumentMatchers.<Predicate<? super SuatChieu>>any())).thenReturn(List.of());
         movieService.ngungKinhDoanh("P001");
-        // Assert
-        verify(phim, times(1)).ngungKinhDoanh();
-        verify(phimRepository, times(1)).update("P001", phim);
+        verify(phim).ngungKinhDoanh();
+        verify(phimRepository).update("P001", phim);
     }
 
     @Test
