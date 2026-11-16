@@ -1,5 +1,14 @@
 package com.ctu.datvephim.service;
 
+import java.util.Map;
+import com.ctu.datvephim.concurrent.NotificationType;
+import com.ctu.datvephim.pattern.factory.DatVeNotificationCreator;
+import com.ctu.datvephim.pattern.factory.HuyVeNotificationCreator;
+import com.ctu.datvephim.pattern.factory.NotificationTaskCreator;
+import com.ctu.datvephim.pattern.observer.BookingEventPublisher;
+import com.ctu.datvephim.pattern.observer.DefaultBookingEventPublisher;
+import com.ctu.datvephim.pattern.observer.LoggingBookingListener;
+import com.ctu.datvephim.pattern.observer.NotificationBookingListener;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -48,7 +57,7 @@ class BookingNotificationIntegrationTest {
         IGenericRepository<SuatChieu, String> suatChieuRepository = mock(IGenericRepository.class);
         KhachHang khachHang = new KhachHang("KH01", "hash", TrangThaiTaiKhoan.HOAT_DONG,
                 "Nguyen Van A", "a@example.com", "0901234567", LocalDate.of(2000, 1, 1), "CT", "Nam");
-        Phim phim = new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, 0, List.of(), List.of(), true);
+        Phim phim = new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
         PhongChieu phong = new PhongChieu("PC01", "Phong 1", "2D", TrangThaiPhongChieu.HOAT_DONG);
         Ghe ghe = new Ghe("A1", "A1", LoaiGhe.GHE_THUONG, phong, BigDecimal.ZERO);
         phong.themGhe(ghe);
@@ -62,10 +71,19 @@ class BookingNotificationIntegrationTest {
         PrintStream capturedOut = new PrintStream(consoleOutput, true, StandardCharsets.UTF_8);
         BackgroundNotificationService notificationService =
                 new BackgroundNotificationService(new ConsoleNotificationHandler(), 3, 100);
+        // Bảng tra cứu: loại sự kiện -> Creator tạo thông báo tương ứng
+        Map<NotificationType, NotificationTaskCreator> creators = Map.of(
+                NotificationType.DAT_VE_THANH_CONG, new DatVeNotificationCreator(),
+                NotificationType.HUY_VE, new HuyVeNotificationCreator());
+
+        // Publisher + đăng ký Listener gửi thông báo
+        BookingEventPublisher eventPublisher = new DefaultBookingEventPublisher();
+        eventPublisher.dangKyListener(new NotificationBookingListener(notificationService, creators));
         try {
             System.setOut(capturedOut);
             notificationService.khoiDong();
-            BookingService bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService);
+            BookingService bookingService = new BookingService(
+                    hoaDonRepository, veRepository, suatChieuRepository, eventPublisher);
             HoaDon hoaDon = bookingService.taoDonDatVe(khachHang, "SC01", List.of("A1"));
             assertNotNull(hoaDon);
             assertEquals(1, hoaDon.getSoLuongVe());

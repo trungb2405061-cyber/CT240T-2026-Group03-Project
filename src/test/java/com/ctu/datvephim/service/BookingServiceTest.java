@@ -11,7 +11,6 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import javax.management.Notification;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,31 +21,31 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.ctu.datvephim.concurrent.BackgroundNotificationService;
-import com.ctu.datvephim.concurrent.NotificationTask;
 import com.ctu.datvephim.concurrent.NotificationType;
 import com.ctu.datvephim.exception.*;
 import com.ctu.datvephim.model.*;
 import com.ctu.datvephim.repository.IGenericRepository;
-
+import org.mockito.InOrder;
+import com.ctu.datvephim.pattern.observer.BookingEvent;
+import com.ctu.datvephim.pattern.observer.BookingEventPublisher;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("BookingService Unit Test")
 class BookingServiceTest {
     @Mock private IGenericRepository<HoaDon, String> hoaDonRepository;
     @Mock private IGenericRepository<VeXemPhim, String> veRepository;
     @Mock private IGenericRepository<SuatChieu, String> suatChieuRepository;
-    @Mock private BackgroundNotificationService notificationService;
+    @Mock private BookingEventPublisher eventPublisher;
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
         // Truyền đúng từng Mock Repository vào constructor.
         // Tránh nhầm Mock khi nhiều Repository có cùng kiểu IGenericRepository.
-        bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService);
+        bookingService = new BookingService(hoaDonRepository, veRepository, suatChieuRepository, eventPublisher);
     }
     
-    @Test @DisplayName("Constructor - Dịch vụ thông báo null")
-    void constructor_NotificationServiceNull() throws Exception {
+    @Test @DisplayName("Constructor - BookingEventPublisher null")
+    void constructor_eventPublisherNull() throws Exception {
     		assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, suatChieuRepository, null));
     }
 
@@ -57,7 +56,7 @@ class BookingServiceTest {
     }
     private Phim phim() {
         return new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120,
-                "Dao dien", "VN", "", null, 0, List.of(), List.of(), true);
+                "Dao dien", "VN", "", null, List.of(), List.of(), true);
     }
     private PhongChieu phong() {
         return new PhongChieu("PC01", "Phong 1", "2D", TrangThaiPhongChieu.HOAT_DONG);
@@ -98,7 +97,7 @@ class BookingServiceTest {
     private void khongLuu() throws Exception {
         verify(veRepository, never()).save(anyString(), any());
         verify(hoaDonRepository, never()).save(anyString(), any());
-        verify(notificationService, never()).guiThongBao(any(NotificationTask.class));
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
     }
 
     // ==================== 0. CONSTRUCTOR ====================
@@ -106,25 +105,25 @@ class BookingServiceTest {
     void constructor_HopLe() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertNotNull(new BookingService(hoaDonRepository, veRepository, suatChieuRepository, notificationService));
+        assertNotNull(new BookingService(hoaDonRepository, veRepository, suatChieuRepository, eventPublisher));
     }
     @Test @DisplayName("Constructor - Repository hóa đơn null")
     void constructor_HoaDonNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(null, veRepository, suatChieuRepository, notificationService));
+        assertThrows(NullPointerException.class, () -> new BookingService(null, veRepository, suatChieuRepository, eventPublisher));
     }
     @Test @DisplayName("Constructor - Repository vé null")
     void constructor_VeNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, null, suatChieuRepository, notificationService));
+        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, null, suatChieuRepository, eventPublisher));
     }
     @Test @DisplayName("Constructor - Repository suất chiếu null")
     void constructor_SuatNull() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, null, notificationService));
+        assertThrows(NullPointerException.class, () -> new BookingService(hoaDonRepository, veRepository, null, eventPublisher));
     }
 
     // ==================== 1. TẠO ĐƠN ĐẶT VÉ ====================
@@ -142,7 +141,7 @@ class BookingServiceTest {
         assertEquals(List.of("A1", "A2"), don.getDanhSachVe().stream().map(v -> v.getGhe().getMaGhe()).toList());
         verify(veRepository, times(2)).save(anyString(), any(VeXemPhim.class));
         verify(hoaDonRepository).save(eq(don.getMaHoaDon()), same(don));
-        verify(notificationService, times(1)).guiThongBao(any(NotificationTask.class));
+        verify(eventPublisher, times(1)).phatSuKien(any(BookingEvent.class));
     }
     @Test @DisplayName("Tạo đơn - khách hàng null")
     void taoDon_KhachNull() throws Exception {
@@ -252,12 +251,16 @@ class BookingServiceTest {
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(IllegalArgumentException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("   "))); khongLuu();
     }
-    @Test @DisplayName("Tạo đơn - chọn trùng mã ghế")
+    @Test
+    @DisplayName("Tạo đơn - chọn trùng mã ghế")
     void taoDon_GheTrung() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        timSuat(suatCoGhe()); locVe(List.of());
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(IllegalArgumentException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1", "A1"))); khongLuu();
+        // Arrange
+        timSuat(suatCoGhe());
+        // Act & Assert
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> bookingService.taoDonDatVe(khach("KH01"),"SC01",List.of("A1", "A1")));
+        khongLuu();
     }
     @Test @DisplayName("Tạo đơn - ghế không tồn tại")
     void taoDon_KhongTimThayGhe() throws Exception {
@@ -346,78 +349,58 @@ class BookingServiceTest {
         assertThrows(BookingNotAllowedException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1"))); khongLuu();
     }	
     
-    // ==================== 1A. TÍCH HỢP YÊU CẦU THÔNG BÁO ====================
-    @Test @DisplayName("Đặt vé thành công - gửi đúng một yêu cầu thông báo")
-    void taoDon_ThanhCongGuiThongBao() throws Exception {
+ // ==================== 1A. PHÁT SỰ KIỆN ĐẶT VÉ ====================
+    @Test @DisplayName("Đặt vé thành công - phát đúng một sự kiện DAT_VE_THANH_CONG")
+    void taoDon_ThanhCongPhatMotSuKien() throws Exception {
         KhachHang kh = khach("KH01");
         timSuat(suatCoGhe());
         locVe(List.of());
-        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
-        assertNotNull(hoaDon);
-        verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
-        verify(notificationService, times(1)).guiThongBao(any(NotificationTask.class));
+
+        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1", "A2"));
+
+        ArgumentCaptor<BookingEvent> captor = ArgumentCaptor.forClass(BookingEvent.class);
+        verify(eventPublisher, times(1)).phatSuKien(captor.capture()); // 2 ghế vẫn chỉ 1 sự kiện
+        BookingEvent event = captor.getValue();
+        assertEquals(NotificationType.DAT_VE_THANH_CONG, event.getLoaiSuKien());
+        assertEquals(hoaDon.getMaHoaDon(), event.getMaHoaDon());
+        assertEquals(kh.getEmail(), event.getEmailNguoiNhan());
     }
 
-    @Test @DisplayName("Thông báo - đúng mã hóa đơn, email và loại thông báo")
-    void taoDon_ThongBaoChuaDungThongTin() throws Exception {
-        KhachHang kh = khach("KH01");
+    @Test @DisplayName("Đặt vé - sự kiện chỉ được phát sau khi đã lưu hóa đơn")
+    void taoDon_PhatSuKienSauKhiLuu() throws Exception {
         timSuat(suatCoGhe());
         locVe(List.of());
-        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
-        ArgumentCaptor<NotificationTask> captor = ArgumentCaptor.forClass(NotificationTask.class);
-        verify(notificationService).guiThongBao(captor.capture());
-        NotificationTask task = captor.getValue();
-        assertNotNull(task.getMaTacVu());
-        assertEquals(hoaDon.getMaHoaDon(), task.getMaHoaDon());
-        assertEquals(kh.getEmail(), task.getEmailNguoiNhan());
-        assertEquals(NotificationType.DAT_VE_THANH_CONG, task.getLoaiThongBao());
-        assertTrue(task.getNoiDung().contains(hoaDon.getMaHoaDon()));
-        assertTrue(task.getNoiDung().contains("Chưa thanh toán"));
+
+        HoaDon hoaDon = bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1"));
+
+        InOrder inOrder = inOrder(hoaDonRepository, eventPublisher);
+        inOrder.verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
+        inOrder.verify(eventPublisher).phatSuKien(any(BookingEvent.class));
     }
 
-    @Test @DisplayName("Đặt vé thất bại - không gửi thông báo xác nhận")
-    void taoDon_ThatBaiKhongGuiThongBao() throws Exception {
+    @Test @DisplayName("Đặt vé thất bại - không phát sự kiện")
+    void taoDon_ThatBaiKhongPhatSuKien() throws Exception {
         SuatChieu suatChieu = suatCoGhe();
         timSuat(suatChieu);
         locVe(List.of(ve("V01", suatChieu, "A1", khach("KH02"))));
-        assertThrows(SeatUnavailableException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1")));
-        verify(notificationService, never()).guiThongBao(any(NotificationTask.class));
-        verify(hoaDonRepository, never()).save(anyString(), any(HoaDon.class));
+
+        assertThrows(SeatUnavailableException.class,
+                () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1")));
+
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
     }
 
-    @Test @DisplayName("Lỗi RuntimeException khi gửi thông báo - đặt vé vẫn thành công")
-    void taoDon_LoiGuiThongBaoVanThanhCong() throws Exception {
-        KhachHang kh = khach("KH01");
+    @Test @DisplayName("Publisher ném lỗi - đặt vé vẫn thành công")
+    void taoDon_PublisherLoiVanThanhCong() throws Exception {
         timSuat(suatCoGhe());
         locVe(List.of());
-        doThrow(new IllegalStateException("Hàng đợi thông báo không tiếp nhận được tác vụ"))
-                .when(notificationService).guiThongBao(any(NotificationTask.class));
-        HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
-        assertNotNull(hoaDon);
-        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, hoaDon.getTrangThai());
-        verify(veRepository).save(anyString(), any(VeXemPhim.class));
-        verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
-        verify(notificationService).guiThongBao(any(NotificationTask.class));
-    }
+        doThrow(new IllegalStateException("Listener lỗi"))
+                .when(eventPublisher).phatSuKien(any(BookingEvent.class));
 
-    @Test @DisplayName("Luồng bị gián đoạn khi gửi thông báo - đặt vé vẫn thành công")
-    void taoDon_GuiThongBaoBiGianDoanVanThanhCong() throws Exception {
-        Thread.interrupted();
-        try {
-            KhachHang kh = khach("KH01");
-            timSuat(suatCoGhe());
-            locVe(List.of());
-            doThrow(new InterruptedException("Luồng gửi thông báo bị gián đoạn")).when(notificationService).guiThongBao(any(NotificationTask.class));
-            HoaDon hoaDon = bookingService.taoDonDatVe(kh, "SC01", List.of("A1"));
-            assertNotNull(hoaDon);
-            assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, hoaDon.getTrangThai());
-            assertTrue(Thread.currentThread().isInterrupted());
-            verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
-            verify(notificationService).guiThongBao(any(NotificationTask.class));
-        } finally {
-            // Xóa cờ interrupt để không ảnh hưởng các test chạy sau trên cùng thread.
-            Thread.interrupted();
-        }
+        HoaDon hoaDon = bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1"));
+
+        assertNotNull(hoaDon);
+        verify(hoaDonRepository).save(eq(hoaDon.getMaHoaDon()), same(hoaDon));
     }
     
     // ==================== 2. KIỂM TRA GHẾ TRỐNG ====================
@@ -494,13 +477,23 @@ class BookingServiceTest {
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         timSuat(suatCoGhe()); assertThrows(EntityNotFoundException.class, () -> bookingService.kiemTraGheTrong("SC01", "Z99"));
     }
-    @Test @DisplayName("Kiểm tra ghế - suất chiếu không có phòng")
-    void gheTrong_PhongNull() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        SuatChieu s = mock(SuatChieu.class); timSuat(s);
-        // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
-        assertThrows(EntityNotFoundException.class, () -> bookingService.kiemTraGheTrong("SC01", "A1"));
-    }
+
+	@Test
+	@DisplayName("Kiểm tra ghế - suất chiếu không có phòng")
+	void gheTrong_PhongNull() throws Exception {
+	    // Arrange
+	    SuatChieu s = mock(SuatChieu.class);
+	    when(s.getThoiGianBatDau()).thenReturn(LocalDateTime.now().plusDays(2));
+	    when(s.getTrangThai()).thenReturn(TrangThaiSuatChieu.SAP_CHIEU);
+	    when(s.getPhongChieu()).thenReturn(null);
+	    timSuat(s);
+	    // Act & Assert
+	    assertThrows(
+	            BookingNotAllowedException.class,
+	            () -> bookingService.kiemTraGheTrong("SC01", "A1")
+	    );
+	}
+
     @Test @DisplayName("Kiểm tra ghế - chỉ có vé đã hủy")
     void gheTrong_VeDaHuy() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
@@ -582,6 +575,9 @@ class BookingServiceTest {
         KhachHang kh = khach("KH01"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", kh, 1);
         VeXemPhim v1 = ve("V01", s, "A1", kh), v2 = ve("V02", s, "A2", kh); don.themVe(v1); don.themVe(v2);
         when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        when(veRepository.existsById("V02")).thenReturn(true);
         bookingService.huyDonDatVe("HD01", kh);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertEquals(TrangThaiHoaDon.DA_HUY, don.getTrangThai());
@@ -636,27 +632,46 @@ class BookingServiceTest {
     void huyDon_KhongCoVeDangDat() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         KhachHang kh = khach("KH01"); HoaDon don = don("HD01", kh, 1); when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
         // Act: Gọi phương thức cần kiểm thử.
         bookingService.huyDonDatVe("HD01", kh);
         // Assert: Đối chiếu kết quả và tương tác Repository.
         verify(veRepository, never()).update(anyString(), any()); verify(hoaDonRepository).update("HD01", don);
     }
-    @Test @DisplayName("Hủy đơn - chỉ cập nhật vé còn hiệu lực")
-    void huyDon_HonHopVe() throws Exception {
-        // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
-        KhachHang kh = khach("KH01"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", kh, 1);
-        VeXemPhim v1 = ve("V01", s, "A1", kh), v2 = ve("V02", s, "A2", kh); don.themVe(v1); don.themVe(v2); v2.huyVe();
-        // Act: Gọi phương thức cần kiểm thử.
-        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don)); bookingService.huyDonDatVe("HD01", kh);
-        // Assert: Đối chiếu kết quả và tương tác Repository.
-        verify(veRepository).update("V01", v1); verify(veRepository, never()).update(eq("V02"), any());
-    }
+
+	@Test
+	@DisplayName("Hủy đơn - chỉ cập nhật vé còn hiệu lực")
+	void huyDon_HonHopVe() throws Exception {
+	    // Arrange
+	    KhachHang kh = khach("KH01");
+	    SuatChieu s = suatCoGhe();
+	    HoaDon don = don("HD01", kh, 1);
+	
+	    VeXemPhim v1 = ve("V01", s, "A1", kh);
+	    VeXemPhim v2 = ve("V02", s, "A2", kh);
+	    don.themVe(v1);
+	    don.themVe(v2);
+	    v2.huyVe();
+	
+	    when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+	    when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+	    when(veRepository.existsById("V01")).thenReturn(true);
+	
+	    // Act
+	    bookingService.huyDonDatVe("HD01", kh);
+	    // Assert
+	    verify(veRepository).update("V01", v1);
+	    verify(veRepository, never()).update(eq("V02"), any());
+	}
+
     @Test @DisplayName("Hủy đơn - lỗi cập nhật vé, trạng thái trong bộ nhớ đã đổi")
     void huyDon_LoiUpdateVe() throws Exception {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         KhachHang kh = khach("KH01"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", kh, 1);
         VeXemPhim v = ve("V01", s, "A1", kh); don.themVe(v);
         when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
         doThrow(new EntityNotFoundException("loi")).when(veRepository).update("V01", v);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(EntityNotFoundException.class, () -> bookingService.huyDonDatVe("HD01", kh));
@@ -670,8 +685,142 @@ class BookingServiceTest {
         VeXemPhim v = ve("V01", s, "A1", kh); don.themVe(v);
         when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
         doThrow(new EntityNotFoundException("loi")).when(hoaDonRepository).update("HD01", don);
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(EntityNotFoundException.class, () -> bookingService.huyDonDatVe("HD01", kh));
         assertTrue(v.kiemTraVeDaHuy()); assertEquals(TrangThaiHoaDon.DA_HUY, don.getTrangThai());
+    }
+ // ==================== 5A. PHÁT SỰ KIỆN HỦY ====================
+    @Test @DisplayName("Hủy đơn thành công - phát một sự kiện HUY_VE")
+    void huyDon_ThanhCongPhatSuKien() throws Exception {
+        KhachHang kh = khach("KH01"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", kh, 1);
+        don.themVe(ve("V01", s, "A1", kh)); don.themVe(ve("V02", s, "A2", kh));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        when(veRepository.existsById("V02")).thenReturn(true);
+
+        bookingService.huyDonDatVe("HD01", kh);
+
+        ArgumentCaptor<BookingEvent> captor = ArgumentCaptor.forClass(BookingEvent.class);
+        verify(eventPublisher, times(1)).phatSuKien(captor.capture());
+        assertEquals(NotificationType.HUY_VE, captor.getValue().getLoaiSuKien());
+        assertEquals("HD01", captor.getValue().getMaHoaDon());
+        assertEquals(kh.getEmail(), captor.getValue().getEmailNguoiNhan());
+    }
+
+    @Test @DisplayName("Hủy đơn thất bại - không phát sự kiện")
+    void huyDon_ThatBaiKhongPhatSuKien() throws Exception {
+        HoaDon don = don("HD01", khach("KH02"), 1);
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+
+        assertThrows(BookingNotAllowedException.class,
+                () -> bookingService.huyDonDatVe("HD01", khach("KH01")));
+
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+
+    @Test
+    @DisplayName("Publisher ném lỗi - hủy đơn vẫn thành công")
+    void huyDon_PublisherLoiVanThanhCong() throws Exception {
+        // Arrange
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+
+        don.themVe(ve("V01", s, "A1", kh));
+
+        when(hoaDonRepository.findById("HD01"))
+                .thenReturn(Optional.of(don));
+
+        when(hoaDonRepository.existsById("HD01"))
+                .thenReturn(true);
+
+        when(veRepository.existsById("V01"))
+                .thenReturn(true);
+
+        doThrow(new IllegalStateException("Publisher lỗi"))
+                .when(eventPublisher)
+                .phatSuKien(any(BookingEvent.class));
+
+        // Act
+        assertDoesNotThrow(
+                () -> bookingService.huyDonDatVe("HD01", kh)
+        );
+
+        // Assert
+        assertEquals(
+                TrangThaiHoaDon.DA_HUY,
+                don.getTrangThai()
+        );
+
+        assertTrue(don.getDanhSachVe().get(0).kiemTraVeDaHuy());
+
+        verify(eventPublisher, times(1))
+                .phatSuKien(any(BookingEvent.class));
+    }
+
+    // ==================== 6. HỦY VÉ ====================
+    @Test @DisplayName("Hủy một vé thành công - phát sự kiện HUY_VE, hóa đơn còn vé nên chưa hủy")
+    void huyVe_ThanhCongPhatSuKien() throws Exception {
+        KhachHang kh = khach("KH01"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", kh, 1);
+        VeXemPhim v1 = ve("V01", s, "A1", kh), v2 = ve("V02", s, "A2", kh);
+        don.themVe(v1); don.themVe(v2);
+        when(veRepository.findById("V01")).thenReturn(Optional.of(v1));
+        locHoaDon(List.of(don));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        bookingService.huyVe("V01", kh);
+        assertTrue(v1.kiemTraVeDaHuy());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        ArgumentCaptor<BookingEvent> captor = ArgumentCaptor.forClass(BookingEvent.class);
+        verify(eventPublisher, times(1)).phatSuKien(captor.capture());
+        assertEquals(NotificationType.HUY_VE, captor.getValue().getLoaiSuKien());
+        assertEquals("HD01", captor.getValue().getMaHoaDon());
+    }
+
+    @Test @DisplayName("Hủy vé của người khác - không phát sự kiện")
+    void huyVe_ThatBaiKhongPhatSuKien() throws Exception {
+        KhachHang chu = khach("KH02"); SuatChieu s = suatCoGhe(); HoaDon don = don("HD01", chu, 1);
+        VeXemPhim v = ve("V01", s, "A1", chu); don.themVe(v);
+        when(veRepository.findById("V01")).thenReturn(Optional.of(v));
+        locHoaDon(List.of(don));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        assertThrows(BookingNotAllowedException.class,
+                () -> bookingService.huyVe("V01", khach("KH01")));
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+    @Test
+    @DisplayName("Publisher ném lỗi - hủy vé vẫn thành công")
+    void huyVe_PublisherLoiVanThanhCong() throws Exception {
+        // Arrange
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+
+        VeXemPhim v1 = ve("V01", s, "A1", kh);
+        VeXemPhim v2 = ve("V02", s, "A2", kh);
+
+        don.themVe(v1);
+        don.themVe(v2);
+
+        when(veRepository.findById("V01")).thenReturn(Optional.of(v1));
+        locHoaDon(List.of(don));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        doThrow(new IllegalStateException("Publisher lỗi")).when(eventPublisher).phatSuKien(any(BookingEvent.class));
+
+        // Act
+        assertDoesNotThrow(() -> bookingService.huyVe("V01", kh));
+
+        // Assert
+        assertTrue(v1.kiemTraVeDaHuy());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN,don.getTrangThai());
+        verify(veRepository).update("V01", v1);
+        verify(hoaDonRepository).update("HD01", don);
+        verify(eventPublisher, times(1)).phatSuKien(any(BookingEvent.class));
     }
 }

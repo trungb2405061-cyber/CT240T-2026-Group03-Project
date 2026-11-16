@@ -19,6 +19,8 @@ import com.ctu.datvephim.model.SuatChieu;
 import com.ctu.datvephim.model.TrangThaiPhongChieu;
 import com.ctu.datvephim.model.TrangThaiSuatChieu;
 import com.ctu.datvephim.model.VeXemPhim;
+import com.ctu.datvephim.pattern.strategy.SapXepSuatChieuStrategy;
+import com.ctu.datvephim.pattern.strategy.SapXepTheoThoiGian;
 import com.ctu.datvephim.repository.IGenericRepository;
 import com.ctu.datvephim.util.ValidationUtils;
 
@@ -165,6 +167,8 @@ public class SuatChieuService {
      * 5. Lấy các suất chiếu khách hàng có thể đặt vé.
      *
      * Khác với laySuatChieuSapChieu(), phương thức này còn kiểm tra phim và phòng chiếu của từng suất.
+     * Phương thức giữ nguyên hành vi cũ: mặc định sắp xếp theo thời gian bắt đầu tăng dần,
+     * bằng cách gọi bản overload với SapXepTheoThoiGian (Strategy Pattern).
      *
      * Tiền điều kiện:
      * - Repository đã được khởi tạo hợp lệ.
@@ -178,15 +182,38 @@ public class SuatChieuService {
      * @return danh sách suất chiếu có thể đặt vé
      */
     public List<SuatChieu> laySuatChieuCoTheDatVe() {
-        LocalDateTime hienTai = LocalDateTime.now();
-        List<? extends SuatChieu> ketQua = suatChieuRepository.findAllBy(suat -> suat != null
-                && suat.getTrangThai() == TrangThaiSuatChieu.SAP_CHIEU
-                && suat.getThoiGianBatDau() != null && suat.getThoiGianBatDau().isAfter(hienTai)
-                && suat.getPhim() != null && suat.getPhim().isDangKinhDoanh()
-                && suat.getPhongChieu() != null && suat.getPhongChieu().getTrangThai() == TrangThaiPhongChieu.HOAT_DONG);
-        List<SuatChieu> sapXep = new ArrayList<>(ketQua);
-        sapXep.sort(Comparator.comparing(SuatChieu::getThoiGianBatDau));
-        return Collections.unmodifiableList(sapXep);
+        return laySuatChieuCoTheDatVe(new SapXepTheoThoiGian());
+    }
+
+    /**
+     * 5b. Lấy các suất chiếu khách hàng có thể đặt vé, sắp xếp theo chiến lược được chọn (Strategy Pattern).
+     *
+     * Điều kiện lọc giống hệt laySuatChieuCoTheDatVe() không tham số; chỉ phần thuật toán sắp xếp
+     * được giao cho strategy.
+     *
+     * Quy trình:
+     * - Lọc các suất chiếu đáp ứng điều kiện đặt vé.
+     * - Truyền bản sao chỉ đọc của danh sách hợp lệ cho strategy.
+     * - Nhận danh sách đã sắp xếp và trả về dưới dạng danh sách chỉ đọc.
+     *
+     * Tiền điều kiện:
+     * - strategy không null.
+     *
+     * Hậu điều kiện:
+     * - Chỉ trả về suất chiếu thỏa mãn tất cả: trạng thái SAP_CHIEU; thời gian bắt đầu sau thời điểm hiện tại;
+     *   phim khác null và đang kinh doanh; phòng chiếu khác null và đang hoạt động.
+     * - Thứ tự kết quả do strategy quyết định; kết quả là danh sách chỉ đọc.
+     * - Không sắp xếp trực tiếp danh sách do Repository quản lý và không thay đổi dữ liệu gốc.
+     *
+     * @param strategy chiến lược sắp xếp (ví dụ SapXepTheoThoiGian, SapXepTheoGiaVe)
+     * @return danh sách suất chiếu có thể đặt vé đã sắp xếp
+     * @throws NullPointerException nếu strategy là null, hoặc strategy trả về null
+     */
+    public List<SuatChieu> laySuatChieuCoTheDatVe(SapXepSuatChieuStrategy strategy) {
+        Objects.requireNonNull(strategy, "Strategy sắp xếp không được null!");
+        List<SuatChieu> hopLe = Collections.unmodifiableList(layDanhSachCoTheDatVe());
+        List<SuatChieu> daSapXep = Objects.requireNonNull(strategy.sapXep(hopLe), "Strategy sắp xếp trả về null!");
+        return Collections.unmodifiableList(new ArrayList<>(daSapXep));
     }
 
     /**
@@ -446,6 +473,21 @@ public class SuatChieuService {
         Duration thoiLuongCan = Duration.ofMinutes(thoiLuongPhim);
         if (thoiLuongSuat.compareTo(thoiLuongCan) < 0) 
             throw new ValidationException("Thời gian suất chiếu ngắn hơn thời lượng phim!");      
+    }
+
+    /**
+     * Lọc các suất chiếu khách hàng được phép đặt vé (chưa sắp xếp). Dùng chung cho mọi cách sắp xếp.
+     * Điều kiện: SAP_CHIEU, giờ bắt đầu ở tương lai, phim đang kinh doanh, phòng đang hoạt động.
+     * Trả về danh sách mới, không phải danh sách do Repository quản lý.
+     */
+    private List<SuatChieu> layDanhSachCoTheDatVe() {
+        LocalDateTime hienTai = LocalDateTime.now();
+        List<? extends SuatChieu> ketQua = suatChieuRepository.findAllBy(suat -> suat != null
+                && suat.getTrangThai() == TrangThaiSuatChieu.SAP_CHIEU
+                && suat.getThoiGianBatDau() != null && suat.getThoiGianBatDau().isAfter(hienTai)
+                && suat.getPhim() != null && suat.getPhim().isDangKinhDoanh()
+                && suat.getPhongChieu() != null && suat.getPhongChieu().getTrangThai() == TrangThaiPhongChieu.HOAT_DONG);
+        return new ArrayList<>(ketQua);
     }
 
     /**

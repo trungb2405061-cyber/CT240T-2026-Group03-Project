@@ -14,9 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-
-import com.ctu.datvephim.concurrent.BackgroundNotificationService;
-import com.ctu.datvephim.concurrent.NotificationTask;
 import com.ctu.datvephim.concurrent.NotificationType;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
 import com.ctu.datvephim.exception.DuplicateKeyException;
@@ -33,12 +30,14 @@ import com.ctu.datvephim.model.TrangThaiSuatChieu;
 import com.ctu.datvephim.model.VeXemPhim;
 import com.ctu.datvephim.repository.IGenericRepository;
 import com.ctu.datvephim.util.ValidationUtils;
-
+import com.ctu.datvephim.pattern.observer.BookingEvent;
+import com.ctu.datvephim.pattern.observer.BookingEventPublisher;
 /**
  * Xử lý nghiệp vụ đặt vé, kiểm tra ghế, tra cứu lịch sử và hủy đơn đặt vé xem phim.
  *
  * Dữ liệu được quản lý thông qua các Repository của suất chiếu, vé xem phim và đơn đặt vé.
- * Sau khi đặt vé thành công, dịch vụ gửi một tác vụ thông báo đến hệ thống xử lý nền.
+ * Sau khi đặt hoặc hủy vé thành công, dịch vụ phát một BookingEvent qua BookingEventPublisher (Observer Pattern).
+ *  Dịch vụ không biết có những Listener nào và không gửi thông báo trực tiếp.
  */
 public class BookingService {
 	private static final Logger LOGGER = Logger.getLogger(BookingService.class.getName());
@@ -64,29 +63,38 @@ public class BookingService {
     private final IGenericRepository<HoaDon, String> hoaDonRepository;
     private final IGenericRepository<VeXemPhim, String> veRepository;
     private final IGenericRepository<SuatChieu, String> suatChieuRepository;
-    private final BackgroundNotificationService notificationService;
+    private final BookingEventPublisher eventPublisher;
     
+
     /**
-     * Khởi tạo BookingService.
+     * Khởi tạo BookingService với các Repository cần thiết
+     * và BookingEventPublisher để phát sự kiện đặt hoặc hủy vé.
      *
      * Tiền điều kiện:
-     * - Các Repository và dịch vụ thông báo được truyền vào không được null.
+     * - Các Repository không được null.
+     * - BookingEventPublisher không được null.
      *
      * Hậu điều kiện:
-     * - BookingService được liên kết với ba Repository và dịch vụ thông báo nền.
+     * - BookingService được liên kết với ba Repository.
+     * - BookingService được liên kết với BookingEventPublisher.
      *
-     * @param hoaDonRepository Repository đơn đặt vé
-     * @param veRepository Repository vé xem phim
-     * @param suatChieuRepository Repository suất chiếu
-     * @param notificationService dịch vụ xử lý thông báo nền
-     * @throws NullPointerException nếu một Repository là null
+     * @param hoaDonRepository Repository quản lý hóa đơn
+     * @param veRepository Repository quản lý vé xem phim
+     * @param suatChieuRepository Repository quản lý suất chiếu
+     * @param eventPublisher Publisher dùng để phát sự kiện đặt và hủy vé
+     * @throws NullPointerException nếu một trong các tham số là null
      */
-    public BookingService(IGenericRepository<HoaDon, String> hoaDonRepository, IGenericRepository<VeXemPhim, String> veRepository, IGenericRepository<SuatChieu, String> suatChieuRepository, BackgroundNotificationService notificationService) {
-        this.hoaDonRepository = Objects.requireNonNull(hoaDonRepository, "Repository đơn đặt vé không được null!");
-        this.veRepository = Objects.requireNonNull(veRepository, "Repository vé không được null!");
-        this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository, "Repository suất chiếu không được null!");
-        this.notificationService = Objects.requireNonNull(notificationService, "Dịch vụ thông báo không được null!");
-    }
+	public BookingService(
+	        IGenericRepository<HoaDon, String> hoaDonRepository,
+	        IGenericRepository<VeXemPhim, String> veRepository,
+	        IGenericRepository<SuatChieu, String> suatChieuRepository,
+	        BookingEventPublisher eventPublisher) {
+	    this.hoaDonRepository = Objects.requireNonNull(hoaDonRepository,"Repository đơn đặt vé không được null!");
+	    this.veRepository = Objects.requireNonNull(veRepository,"Repository vé không được null!");
+	    this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository,"Repository suất chiếu không được null!");
+	    this.eventPublisher = Objects.requireNonNull(eventPublisher,"BookingEventPublisher không được null!");
+	}
+
 
 	/**
 	 * Kiểm tra các điều kiện nghiệp vụ cho phép đặt vé
@@ -151,7 +159,7 @@ public class BookingService {
 	 * - Các ghế được khóa trong quá trình kiểm tra và lưu.
 	 * - Nếu lưu thất bại, yêu cầu rollback các vé đã lưu.
 	 * - Luôn giải phóng các khóa đã chiếm.
-	 * - Gửi thông báo sau khi lưu thành công và mở khóa.
+	 * - Phát sự kiện DAT_VE_THANH_CONG sau khi lưu thành công và đã giải phóng mọi khóa.
 	 *
 	 * @param khachHang khách hàng đặt vé
 	 * @param maSuatChieu mã suất chiếu
@@ -290,28 +298,10 @@ public class BookingService {
 	        }
 	    }
 	
-	    // 17. Gửi thông báo ngoài vùng khóa
-	    guiThongBaoDatVe(hoaDon, khachHang);
-	    return hoaDon;
+		 // 17. Phát sự kiện sau khi đã giải phóng toàn bộ khóa ghế.
+	    	phatSuKienAnToan(NotificationType.DAT_VE_THANH_CONG, hoaDon.getMaHoaDon(), khachHang.getEmail());
+		    return hoaDon;
 	}
-
-
-    
-    private void guiThongBaoDatVe(HoaDon hoaDon, KhachHang khachHang) {
-	    	try {
-	    		String maHoaDon = hoaDon.getMaHoaDon();
-	        String noiDung = "Yêu cầu đặt vé của bạn đã được ghi nhận. " + "Mã hóa đơn: " + maHoaDon + ". Trạng thái hiện tại: Chưa thanh toán.";
-	        NotificationTask task = new NotificationTask(UUID.randomUUID().toString(), NotificationType.DAT_VE_THANH_CONG, maHoaDon, khachHang.getEmail(), noiDung);
-	        notificationService.guiThongBao(task);
-	    }catch (InterruptedException e) {
-	        // Khôi phục trạng thái interrupted của luồng hiện tại.
-	        Thread.currentThread().interrupt();
-	        LOGGER.log(Level.WARNING, "Đặt vé đã thành công nhưng luồng bị gián đoạn khi gửi thông báo cho hóa đơn {0}.", hoaDon.getMaHoaDon());
-	    }catch (RuntimeException e) {
-	        // Ghi nhận lỗi thông báo nhưng không làm đặt vé thất bại.
-	        LOGGER.log(Level.WARNING, "Đặt vé đã thành công nhưng không thể tạo hoặc gửi thông báo cho hóa đơn: " + hoaDon.getMaHoaDon(), e);
-	    }
-    }
 
     /**
      * 2. Kiểm tra ghế còn trống trong một suất chiếu.
@@ -484,6 +474,7 @@ public class BookingService {
      * - Hóa đơn chuyển sang DA_HUY.
      * - Các thao tác hủy và đặt cùng ghế được phối hợp bằng khóa.
      * - Tất cả khóa đã chiếm được giải phóng trong finally.
+     * - Phát sự kiện HUY_VE sau khi lưu thành công và đã giải phóng mọi khóa
      *
      * Lưu ý:
      * - Repository hiện tại chưa hỗ trợ giao dịch nguyên tử.
@@ -526,9 +517,9 @@ public class BookingService {
 	            		throw new BookingNotAllowedException("Chỉ được hủy đơn chưa thanh toán!");
 	        }
 	
-	        // 5. Lấy toàn bộ vé thuộc hóa đơn
+	        // 8. Lấy toàn bộ vé thuộc hóa đơn
 	        List<VeXemPhim> danhSachVe = new ArrayList<>(hoaDon.getDanhSachVe());
-	        // 6. Sắp xếp vé theo mã suất chiếu, sau đó theo mã ghế
+	        // 9. Sắp xếp vé theo mã suất chiếu, sau đó theo mã ghế
 	        danhSachVe.sort((ve1, ve2) -> {
 	            String maSuat1 =ve1.getSuatChieu().getMaSuatChieu();
 	            String maSuat2 =ve2.getSuatChieu().getMaSuatChieu();
@@ -540,7 +531,7 @@ public class BookingService {
 	            return ve1.getGhe().getMaGhe().compareTo(ve2.getGhe().getMaGhe());
 	        });
 	
-	        // 7. Xác định các khóa cần sử dụng
+	        // 10. Xác định các khóa cần sử dụng
 	        List<ReentrantLock> danhSachKhoa =new ArrayList<>();
 	
 	        for (VeXemPhim ve : danhSachVe) {
@@ -552,18 +543,18 @@ public class BookingService {
 	                danhSachKhoa.add(khoa);
 	            }
 	        }
-	        // 8. Theo dõi những khóa đã chiếm
+	        // 11. Theo dõi những khóa đã chiếm
 	        List<ReentrantLock> khoaDaGiu = new ArrayList<>();
 	
 	        try {
 	
-	            // 9. Chiếm các khóa theo thứ tự cố định
+	            // 12. Chiếm các khóa theo thứ tự cố định
 	            for (ReentrantLock khoa : danhSachKhoa) {
 	                khoa.lock();
 	                khoaDaGiu.add(khoa);
 	            }
 	
-	            // 10. Đọc lại hóa đơn khi đã có khóa
+	            // 13. Đọc lại hóa đơn khi đã có khóa
 	            HoaDon hoaDonHienTai = layChiTietDon(maDonHopLe);
 	            // Kiểm tra lại quyền sở hữu
 	            if (!hoaDonHienTai.getKhachHang().equals(khachHang)) {
@@ -571,14 +562,14 @@ public class BookingService {
 	                        "Khách hàng không có quyền hủy đơn này!");
 	            }
 	
-	            // 11. Kiểm tra lại trạng thái hóa đơn
+	            // 14. Kiểm tra lại trạng thái hóa đơn
 	            if (hoaDonHienTai.getTrangThai()
 	                    != TrangThaiHoaDon.CHUA_THANH_TOAN) {
 	                throw new BookingNotAllowedException(
 	                        "Chỉ được hủy đơn chưa thanh toán!");
 	            }
 	
-	            // 12. Kiểm tra danh sách vé không thay đổi
+	            // 15. Kiểm tra danh sách vé không thay đổi
 	            List<VeXemPhim> veHienTai =
 	                    hoaDonHienTai.getDanhSachVe();
 	
@@ -599,8 +590,7 @@ public class BookingService {
 	                            "Danh sách vé đã thay đổi, vui lòng thử lại!");
 	                }
 	            }
-	
-	            // 13. Kiểm tra điều kiện thời gian
+	            // 16. Kiểm tra điều kiện thời gian
 	            LocalDateTime hienTai = LocalDateTime.now();
 	            for (VeXemPhim ve : veHienTai) {
 	                if (ve.kiemTraVeDaDat()) {
@@ -613,13 +603,13 @@ public class BookingService {
 	                    }
 	                }
 	            }
-		         // Kiểm tra hóa đơn vẫn tồn tại trong Repository
+		         //17. Kiểm tra hóa đơn vẫn tồn tại trong Repository
 		            if (!hoaDonRepository.existsById(
 		                    hoaDonHienTai.getMaHoaDon())) {
 		                throw new EntityNotFoundException("Hóa đơn không còn tồn tại trong Repository!");
 		            }
-		            // Kiểm tra tất cả vé còn hiệu lực đều tồn tại
-		            // trước khi bắt đầu thay đổi trạng thái
+		            //18. Kiểm tra tất cả vé còn hiệu lực đều tồn tại
+		            //19. trước khi bắt đầu thay đổi trạng thái
 		            for (VeXemPhim ve : veHienTai) {
 		                if (ve.kiemTraVeDaDat()
 		                        && !veRepository.existsById(ve.getMaVe())) {
@@ -627,30 +617,32 @@ public class BookingService {
 		                            "Không tìm thấy vé để cập nhật: " + ve.getMaVe());
 		                }
 		            }
-	            // 14. Hủy các vé đang được đặt
+	            // 20. Hủy các vé đang được đặt
 	            for (VeXemPhim ve : veHienTai) {
 	                if (ve.kiemTraVeDaDat()) {ve.huyVe();
 	                    veRepository.update(ve.getMaVe(), ve);
 	                }
 	            }
 	
-	            // 15. Cập nhật trạng thái hóa đơn
+	            // 21. Cập nhật trạng thái hóa đơn
 	            hoaDonHienTai.capNhatTrangThai(TrangThaiHoaDon.DA_HUY);
 	            hoaDonRepository.update(
 	                    hoaDonHienTai.getMaHoaDon(),
 	                    hoaDonHienTai);
 	
 		        } finally {
-		            // Giải phóng khóa ghế
+		            //22. Giải phóng khóa ghế
 		            for (int i = khoaDaGiu.size() - 1; i >= 0; i--) {
 		                khoaDaGiu.get(i).unlock();
 		            }
 		        }
 	
-	    } finally {
-	        // Giải phóng khóa hóa đơn
-	        khoaHoaDon.unlock();
-	    }
+        } finally {
+            //23. Giải phóng khóa hóa đơn
+            khoaHoaDon.unlock();
+        }
+        //24. Chỉ phát sự kiện sau khi toàn bộ khóa đã được giải phóng.
+        phatSuKienAnToan(NotificationType.HUY_VE, maDonHopLe, khachHang.getEmail());
 	}
     /**
      * Hủy riêng một vé thuộc hóa đơn chưa thanh toán.
@@ -669,6 +661,7 @@ public class BookingService {
      *   vẫn là CHUA_THANH_TOAN.
      * - Nếu không còn vé hiệu lực, hóa đơn chuyển sang DA_HUY.
      * - Khóa hóa đơn và khóa ghế luôn được giải phóng.
+     * - Phát sự kiện HUY_VE sau khi lưu thành công và đã giải phóng mọi khóa
      *
      * Lưu ý:
      * - Repository hiện tại chưa hỗ trợ transaction.
@@ -779,6 +772,8 @@ public class BookingService {
             // 21. Luôn giải phóng khóa hóa đơn
             khoaHoaDon.unlock();
         }
+        // Phát sự kiện hủy vé sau khi đã giải phóng khóa.
+        phatSuKienAnToan(NotificationType.HUY_VE, maHoaDon, khachHang.getEmail());
     }
     // Tìm ghế trong danh sách ghế vật lý của phòng thuộc suất chiếu.
     private Ghe timGheTrongPhong(SuatChieu suatChieu, String maGhe) {
@@ -802,6 +797,24 @@ public class BookingService {
     private void xoaCacVeDaLuu(List<String> danhSachMaVe) {
         for (String maVe : danhSachMaVe) 
             veRepository.deleteById(maVe);
+    }
+    /**
+     * Phát sự kiện đặt hoặc hủy vé một cách an toàn.
+     *
+     * Nếu Publisher phát sinh lỗi trong quá trình xử lý sự kiện,
+     * lỗi sẽ được ghi log và không làm thay đổi kết quả nghiệp vụ
+     * đặt hoặc hủy vé đã hoàn tất.
+     *
+     * @param loai loại sự kiện cần phát
+     * @param maHoaDon mã hóa đơn liên quan
+     * @param email email khách hàng nhận thông báo
+     */
+    private void phatSuKienAnToan(NotificationType loai, String maHoaDon, String email) {
+        try {
+            eventPublisher.phatSuKien(new BookingEvent(loai, maHoaDon, email));
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Không thể phát sự kiện " + loai + " cho hóa đơn " + maHoaDon, e);
+        }
     }
     
 }
