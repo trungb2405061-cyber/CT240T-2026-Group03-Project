@@ -59,7 +59,11 @@ class BookingServiceTest {
                 "Dao dien", "VN", "", null, List.of(), List.of(), true);
     }
     private PhongChieu phong() {
-        return new PhongChieu("PC01", "Phong 1", "2D", TrangThaiPhongChieu.HOAT_DONG);
+        return new PhongChieu(
+            "PC01",
+            "Phong 1",
+            TrangThaiPhongChieu.HOAT_DONG
+        );
     }
     private Ghe themGhe(PhongChieu phong, String id, int phuPhi) {
         Ghe ghe = new Ghe(id, id, LoaiGhe.GHE_THUONG, phong, BigDecimal.valueOf(phuPhi));

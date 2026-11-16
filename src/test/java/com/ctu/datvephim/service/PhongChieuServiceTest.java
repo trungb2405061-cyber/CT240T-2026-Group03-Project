@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,27 +31,44 @@ import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.Ghe;
 import com.ctu.datvephim.model.PhongChieu;
+import com.ctu.datvephim.model.SuatChieu;
 import com.ctu.datvephim.model.TrangThaiPhongChieu;
+import com.ctu.datvephim.model.VeXemPhim;
 import com.ctu.datvephim.repository.IGenericRepository;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("PhongChieuService Unit Test")
 class PhongChieuServiceTest {
+	@Mock
+	private IGenericRepository<PhongChieu, String> phongChieuRepository;
+	@Mock
+	private IGenericRepository<SuatChieu, String> suatChieuRepository;
+	@Mock
+	private IGenericRepository<VeXemPhim, String> veRepository;
+	private PhongChieuService service;
+	
+	@BeforeEach
+	void setUp() {
+	    service = new PhongChieuService(phongChieuRepository, suatChieuRepository, veRepository);
+	    // Mặc định không có suất chiếu cản trở việc thay đổi phòng.
+	    lenient().when(suatChieuRepository.findAllBy(
+	        ArgumentMatchers.<Predicate<? super SuatChieu>>any()
+	    )).thenReturn(List.of());
+	}
 
-    @Mock
-    private IGenericRepository<PhongChieu, String> phongChieuRepository;
-
-    @InjectMocks
-    private PhongChieuService service;
 
     // ===================== HÀM HỖ TRỢ =====================
 
-    private PhongChieu taoPhong(String ma) {
-        PhongChieu phong = mock(PhongChieu.class);
-        when(phong.getMaPhongChieu()).thenReturn(ma);
-        return phong;
-    }
+	private PhongChieu taoPhong(String ma) {
+	    PhongChieu phong = mock(PhongChieu.class);
+	    when(phong.getMaPhongChieu()).thenReturn(ma);
+	    // Mặc định phòng đang hoạt động.
+	    lenient().when(phong.kiemTraPhongHoatDong())
+	             .thenReturn(true);
+
+	    return phong;
+	}
 
     private void giaLapTimThay(String ma, PhongChieu phong) {
         doReturn(Optional.of(phong)).when(phongChieuRepository).findById(ma);
@@ -71,24 +89,39 @@ class PhongChieuServiceTest {
     // ===================== 0. CONSTRUCTOR =====================
 
     @Test
-    @DisplayName("0.1 Khởi tạo với Repository hợp lệ")
+    @DisplayName("Khởi tạo với ba Repository hợp lệ")
     void testConstructor_RepositoryHopLe_KhoiTaoThanhCong() {
-        // Arrange
-        // Arrange + Act
-        // Act
-        PhongChieuService s = new PhongChieuService(phongChieuRepository);
-        // Assert
-        // Assert
+
+        PhongChieuService s = new PhongChieuService(
+                phongChieuRepository,
+                suatChieuRepository,
+                veRepository
+        );
+
         assertNotNull(s);
     }
 
     @Test
-    @DisplayName("0.2 Khởi tạo với Repository null")
+    @DisplayName("Constructor từ chối Repository null")
     void testConstructor_RepositoryNull_NemNullPointerException() {
-        // Arrange: không cần chuẩn bị thêm dữ liệu
 
-        // Act & Assert
-        assertThrows(NullPointerException.class, () -> new PhongChieuService(null));
+        assertThrows(NullPointerException.class,
+            () -> new PhongChieuService(
+                null, suatChieuRepository, veRepository
+            )
+        );
+
+        assertThrows(NullPointerException.class,
+            () -> new PhongChieuService(
+                phongChieuRepository, null, veRepository
+            )
+        );
+
+        assertThrows(NullPointerException.class,
+            () -> new PhongChieuService(
+                phongChieuRepository, suatChieuRepository, null
+            )
+        );
     }
 
     // ===================== 1. themPhongChieu() =====================
