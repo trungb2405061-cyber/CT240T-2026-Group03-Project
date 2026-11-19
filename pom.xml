@@ -5,70 +5,73 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!--
+        Spring Boot Starter Parent: quản lý phiên bản của Spring, JUnit, Mockito,
+        Jackson... và cấu hình sẵn Spring Boot Maven Plugin.
+        Không cần khai báo <version> cho các dependency do Spring Boot quản lý.
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.2</version>
+        <relativePath/> <!-- Luôn lấy parent từ Maven Central, không tìm trong thư mục cha -->
+    </parent>
+
     <groupId>com.ctu</groupId>
     <artifactId>dat-ve-phim</artifactId>
     <version>1.0-SNAPSHOT</version>
 
     <properties>
+        <!-- Giữ nguyên Java 17 như dự án gốc (Spring Boot 4.1.x yêu cầu tối thiểu Java 17).
+             Chạy được trên JDK 21. -->
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <junit.jupiter.version>5.10.2</junit.jupiter.version>
-        <mockito.version>5.11.0</mockito.version>
+        <!-- Lớp khởi động Spring Boot. Dự án có 2 lớp main() (Main và DatVePhimApplication)
+             nên phải chỉ rõ để spring-boot:run / repackage chọn đúng lớp. -->
+        <start-class>com.ctu.datvephim.DatVePhimApplication</start-class>
+
         <jacoco.version>0.8.11</jacoco.version>
     </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-api</artifactId>
-            <version>${junit.jupiter.version}</version>
-            <scope>test</scope>
-        </dependency>
+    
+<dependencies>
 
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-engine</artifactId>
-            <version>${junit.jupiter.version}</version>
-            <scope>test</scope>
-        </dependency>
+    <!-- Spring MVC + Tomcat nhúng + Jackson -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
 
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter-params</artifactId>
-            <version>${junit.jupiter.version}</version>
-            <scope>test</scope>
-        </dependency>
+    <!-- Bộ thư viện kiểm thử tổng quát -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-test</artifactId>
+        <scope>test</scope>
+    </dependency>
 
-        <dependency>
-            <groupId>org.mockito</groupId>
-            <artifactId>mockito-core</artifactId>
-            <version>${mockito.version}</version>
-            <scope>test</scope>
-        </dependency>
+    <!-- Hỗ trợ kiểm thử các thành phần Web MVC -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webmvc-test</artifactId>
+        <scope>test</scope>
+    </dependency>
 
-        <dependency>
-            <groupId>org.mockito</groupId>
-            <artifactId>mockito-junit-jupiter</artifactId>
-            <version>${mockito.version}</version>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
+</dependencies>
+
 
     <build>
         <plugins>
+            <!-- Cho phép chạy: mvn spring-boot:run và đóng gói jar chạy được -->
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.13.0</version>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>${start-class}</mainClass>
+                </configuration>
             </plugin>
 
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
-            </plugin>
-
+            <!-- Giữ JaCoCo của dự án cũ (báo cáo độ phủ test) -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
