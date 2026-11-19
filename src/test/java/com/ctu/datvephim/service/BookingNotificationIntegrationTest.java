@@ -58,7 +58,11 @@ class BookingNotificationIntegrationTest {
         KhachHang khachHang = new KhachHang("KH01", "hash", TrangThaiTaiKhoan.HOAT_DONG,
                 "Nguyen Van A", "a@example.com", "0901234567", LocalDate.of(2000, 1, 1), "CT", "Nam");
         Phim phim = new Phim("P01", "Phim A", LocalDate.of(2025, 1, 1), 120, "Dao dien", "VN", "", null, List.of(), List.of(), true);
-        PhongChieu phong = new PhongChieu("PC01", "Phong 1", "2D", TrangThaiPhongChieu.HOAT_DONG);
+        PhongChieu phong = new PhongChieu(
+        	    "PC01",
+        	    "Phong 1",
+        	    TrangThaiPhongChieu.HOAT_DONG
+        	);
         Ghe ghe = new Ghe("A1", "A1", LoaiGhe.GHE_THUONG, phong, BigDecimal.ZERO);
         phong.themGhe(ghe);
         SuatChieu suatChieu = new SuatChieu("SC01", LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(2).plusHours(2),

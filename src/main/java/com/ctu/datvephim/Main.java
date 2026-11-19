@@ -94,7 +94,11 @@ public class Main {
                 new MovieService(phimRepo, suatRepo);
 
         PhongChieuService phongService =
-                new PhongChieuService(phongRepo);
+                new PhongChieuService(
+                        phongRepo,
+                        suatRepo,
+                        veRepo
+                );
 
         SuatChieuService suatService =
                 new SuatChieuService(
@@ -171,7 +175,6 @@ public class Main {
             PhongChieu phong = new PhongChieu(
                     "PC01",
                     "Phong 1",
-                    "2D",
                     TrangThaiPhongChieu.HOAT_DONG
             );
 
