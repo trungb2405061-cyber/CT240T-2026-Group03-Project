@@ -1,13 +1,9 @@
 package com.ctu.datvephim.exception.handler;
 
-import static org.springframework.test.web.servlet.request
-        .MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request
-        .MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result
-        .MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result
-        .MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.exception.ValidationException;
+import com.ctu.datvephim.exception.AuthenticationException;
+import com.ctu.datvephim.exception.BookingNotAllowedException;
+import com.ctu.datvephim.exception.DuplicateKeyException;
+import com.ctu.datvephim.exception.SeatUnavailableException;
 
 /**
  * Kiểm thử bộ xử lý lỗi HTTP dùng chung.
@@ -76,6 +76,32 @@ class GlobalExceptionHandlerTest {
         public String ok() {
             return "OK";
         }
+        
+		@GetMapping("/authentication")
+		public String authentication() throws AuthenticationException {
+		    throw new AuthenticationException("Email hoặc mật khẩu không đúng!");
+		}
+		
+		@GetMapping("/authentication-locked")
+		public String authenticationLocked() throws AuthenticationException {
+		    throw new AuthenticationException("Tài khoản hiện không thể đăng nhập!");
+		}
+		
+		@GetMapping("/duplicate")
+		public String duplicate() throws DuplicateKeyException {
+		    throw new DuplicateKeyException("Email đã tồn tại");
+		}
+		
+		@GetMapping("/seat-unavailable")
+		public String seatUnavailable() throws SeatUnavailableException {
+		    throw new SeatUnavailableException("Ghế G01 đã được đặt");
+		}
+		
+		@GetMapping("/booking-not-allowed")
+		public String bookingNotAllowed() throws BookingNotAllowedException {
+		    throw new BookingNotAllowedException("Suất chiếu đã bắt đầu");
+		}
+
     }
 
     @Test
@@ -143,4 +169,63 @@ class GlobalExceptionHandlerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.error").value("NOT_FOUND"));
     }
+    
+	@Test
+	@DisplayName("TC08: Sai thông tin đăng nhập trả HTTP 401")
+	void tc08_authentication() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/authentication"))
+	    .andExpect(status().isUnauthorized())
+	    .andExpect(jsonPath("$.status").value(401))
+	    .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
+	    .andExpect(jsonPath("$.message").value("Thông tin đăng nhập không hợp lệ"))
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/authentication"));
+	}
+	
+	@Test
+	@DisplayName("TC09: Không tiết lộ tài khoản bị khóa")
+	void tc09_authenticationLocked() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/authentication-locked"))
+	    .andExpect(status().isUnauthorized())
+	    .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
+	    .andExpect(jsonPath("$.message").value("Thông tin đăng nhập không hợp lệ"));
+	}
+	
+	@Test
+	@DisplayName("TC10: DuplicateKeyException trả HTTP 409")
+	void tc10_duplicateKey() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/duplicate"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("DUPLICATE_RESOURCE"))
+	    .andExpect(jsonPath("$.message").value("Email đã tồn tại"))
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/duplicate"));
+	}
+	
+	@Test
+	@DisplayName("TC11: SeatUnavailableException trả HTTP 409")
+	void tc11_seatUnavailable() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/seat-unavailable"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("SEAT_UNAVAILABLE"))
+	    .andExpect(jsonPath("$.message").value("Ghế G01 đã được đặt"));
+	}
+	
+	@Test
+	@DisplayName("TC12: BookingNotAllowedException trả HTTP 409")
+	void tc12_bookingNotAllowed() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/booking-not-allowed"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("BOOKING_NOT_ALLOWED"))
+	    .andExpect(jsonPath("$.message").value("Suất chiếu đã bắt đầu"));
+	}
+	
+	@Test
+	@DisplayName("TC13: Đường dẫn lỗi không chứa Query String")
+	void tc13_errorPathWithoutQueryString() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/seat-unavailable").param("debug", "true"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/seat-unavailable"));
+	}
 }
