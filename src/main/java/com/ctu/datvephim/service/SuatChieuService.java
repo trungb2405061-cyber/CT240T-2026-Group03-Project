@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -131,6 +130,34 @@ public class SuatChieuService {
     }
 
     /**
+     * 2b. Tìm chi tiết suất chiếu công khai còn có thể đặt vé theo mã.
+     *
+     * Khác với timSuatChieuTheoMa(), phương thức này áp dụng cùng quy tắc kiểm tra
+     * điều kiện đặt vé công khai như laySuatChieuCoTheDatVe().
+     *
+     * Tiền điều kiện:
+     * - Mã suất chiếu không được null hoặc để trống.
+     *
+     * Hậu điều kiện:
+     * - Trả về suất chiếu tương ứng nếu tồn tại và còn đủ điều kiện đặt vé.
+     * - Không thay đổi dữ liệu trong Repository.
+     *
+     * @param maSuatChieu mã suất chiếu cần tìm
+     * @return suất chiếu công khai có thể đặt vé
+     * @throws ValidationException nếu mã suất chiếu không hợp lệ
+     * @throws EntityNotFoundException nếu không tìm thấy suất chiếu hoặc suất chiếu không còn điều kiện đặt vé
+     */
+    public SuatChieu timSuatChieuCoTheDatVeTheoMa(String maSuatChieu)
+            throws EntityNotFoundException, ValidationException {
+        SuatChieu suat = timSuatChieuTheoMa(maSuatChieu);
+        if (!laSuatChieuCoTheDatVe(suat, LocalDateTime.now())) {
+            throw new EntityNotFoundException(
+                    "Suất chiếu " + suat.getMaSuatChieu() + " không còn điều kiện đặt vé");
+        }
+        return suat;
+    }
+
+    /**
      * 3. Lấy tất cả suất chiếu.
      *
      * Tiền điều kiện:
@@ -213,6 +240,74 @@ public class SuatChieuService {
         Objects.requireNonNull(strategy, "Strategy sắp xếp không được null!");
         List<SuatChieu> hopLe = Collections.unmodifiableList(layDanhSachCoTheDatVe());
         List<SuatChieu> daSapXep = Objects.requireNonNull(strategy.sapXep(hopLe), "Strategy sắp xếp trả về null!");
+        return Collections.unmodifiableList(new ArrayList<>(daSapXep));
+    }
+
+    /**
+     * 5c. Lấy các suất chiếu khách hàng có thể đặt vé của một phim đang kinh doanh,
+     * mặc định sắp xếp theo thời gian bắt đầu tăng dần.
+     *
+     * Tiền điều kiện:
+     * - Mã phim hợp lệ, tồn tại trong Repository và đang kinh doanh.
+     *
+     * Hậu điều kiện:
+     * - Chỉ trả về các suất chiếu có thể đặt vé thuộc đúng phim được yêu cầu.
+     * - Danh sách kết quả được sắp xếp theo thời gian bắt đầu tăng dần và là danh sách chỉ đọc.
+     * - Không thay đổi dữ liệu trong Repository.
+     *
+     * @param maPhim mã phim cần tra cứu
+     * @return danh sách suất chiếu có thể đặt vé của phim, có thể rỗng
+     * @throws ValidationException nếu mã phim không hợp lệ
+     * @throws EntityNotFoundException nếu phim không tồn tại hoặc đã ngừng kinh doanh
+     */
+    public List<SuatChieu> laySuatChieuCoTheDatVeTheoPhim(String maPhim)
+            throws EntityNotFoundException, ValidationException {
+        return laySuatChieuCoTheDatVeTheoPhim(maPhim, new SapXepTheoThoiGian());
+    }
+
+    /**
+     * 5d. Lấy các suất chiếu khách hàng có thể đặt vé của một phim đang kinh doanh,
+     * sắp xếp theo chiến lược được chọn (Strategy Pattern).
+     *
+     * Tái sử dụng cùng bộ quy tắc lọc của laySuatChieuCoTheDatVe() và chỉ giữ lại
+     * các suất chiếu thuộc đúng phim yêu cầu.
+     *
+     * Tiền điều kiện:
+     * - strategy không null.
+     * - maPhim không null hoặc để trống.
+     * - Phim tồn tại trong Repository và đang kinh doanh.
+     *
+     * Hậu điều kiện:
+     * - Chỉ trả về các suất chiếu có thể đặt vé thuộc đúng phim được yêu cầu.
+     * - Trả về danh sách rỗng nếu phim hợp lệ nhưng chưa có suất chiếu phù hợp.
+     * - Thứ tự kết quả do strategy quyết định; kết quả là danh sách chỉ đọc.
+     * - Không thay đổi dữ liệu gốc trong Repository.
+     *
+     * @param maPhim mã phim cần tra cứu
+     * @param strategy chiến lược sắp xếp (ví dụ SapXepTheoThoiGian, SapXepTheoGiaVe)
+     * @return danh sách suất chiếu có thể đặt vé của phim đã sắp xếp
+     * @throws NullPointerException nếu strategy là null hoặc strategy trả về null
+     * @throws ValidationException nếu mã phim không hợp lệ
+     * @throws EntityNotFoundException nếu phim không tồn tại hoặc đã ngừng kinh doanh
+     */
+    public List<SuatChieu> laySuatChieuCoTheDatVeTheoPhim(String maPhim, SapXepSuatChieuStrategy strategy)
+            throws EntityNotFoundException, ValidationException {
+        Objects.requireNonNull(strategy, "Strategy sắp xếp không được null!");
+        String maHopLe = kiemTraChuoiHopLe(maPhim, "Mã phim");
+        Phim phim = phimRepository.findById(maHopLe)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim có mã: " + maHopLe));
+        if (!phim.isDangKinhDoanh()) {
+            throw new EntityNotFoundException("Không tìm thấy phim đang kinh doanh có mã: " + maHopLe);
+        }
+        List<SuatChieu> hopLeTheoPhim = new ArrayList<>();
+        for (SuatChieu suat : layDanhSachCoTheDatVe()) {
+            if (maHopLe.equals(suat.getPhim().getMaPhim())) {
+                hopLeTheoPhim.add(suat);
+            }
+        }
+        List<SuatChieu> daSapXep = Objects.requireNonNull(
+                strategy.sapXep(Collections.unmodifiableList(hopLeTheoPhim)),
+                "Strategy sắp xếp trả về null!");
         return Collections.unmodifiableList(new ArrayList<>(daSapXep));
     }
 
@@ -476,17 +571,27 @@ public class SuatChieuService {
     }
 
     /**
+     * Kiểm tra một suất chiếu có thỏa đầy đủ điều kiện công khai để khách hàng đặt vé hay không.
+     * Điều kiện: khác null, trạng thái SAP_CHIEU, giờ bắt đầu ở tương lai,
+     * phim đang kinh doanh và phòng chiếu đang hoạt động.
+     */
+    private boolean laSuatChieuCoTheDatVe(SuatChieu suat, LocalDateTime hienTai) {
+        return suat != null
+                && suat.getTrangThai() == TrangThaiSuatChieu.SAP_CHIEU
+                && suat.getThoiGianBatDau() != null && suat.getThoiGianBatDau().isAfter(hienTai)
+                && suat.getPhim() != null && suat.getPhim().isDangKinhDoanh()
+                && suat.getPhongChieu() != null && suat.getPhongChieu().getTrangThai() == TrangThaiPhongChieu.HOAT_DONG;
+    }
+
+    /**
      * Lọc các suất chiếu khách hàng được phép đặt vé (chưa sắp xếp). Dùng chung cho mọi cách sắp xếp.
      * Điều kiện: SAP_CHIEU, giờ bắt đầu ở tương lai, phim đang kinh doanh, phòng đang hoạt động.
      * Trả về danh sách mới, không phải danh sách do Repository quản lý.
      */
     private List<SuatChieu> layDanhSachCoTheDatVe() {
         LocalDateTime hienTai = LocalDateTime.now();
-        List<? extends SuatChieu> ketQua = suatChieuRepository.findAllBy(suat -> suat != null
-                && suat.getTrangThai() == TrangThaiSuatChieu.SAP_CHIEU
-                && suat.getThoiGianBatDau() != null && suat.getThoiGianBatDau().isAfter(hienTai)
-                && suat.getPhim() != null && suat.getPhim().isDangKinhDoanh()
-                && suat.getPhongChieu() != null && suat.getPhongChieu().getTrangThai() == TrangThaiPhongChieu.HOAT_DONG);
+        List<? extends SuatChieu> ketQua = suatChieuRepository.findAllBy(
+                suat -> laSuatChieuCoTheDatVe(suat, hienTai));
         return new ArrayList<>(ketQua);
     }
 
