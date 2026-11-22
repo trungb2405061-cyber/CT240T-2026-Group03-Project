@@ -361,4 +361,39 @@ public class MovieService {
 	public long demSoLuongPhim() {
         return phimRepository.count();
     }
+	/**
+	 * 11. Tìm phim đang kinh doanh theo mã định danh, dùng cho API công khai.
+	 *
+	 * Khác với timPhimTheoMa(), phương thức này không trả về phim đã ngừng
+	 * kinh doanh để khách hàng không xem được phim không còn công khai.
+	 * Phương thức timPhimTheoMa() được giữ nguyên cho các nghiệp vụ quản lý nội bộ.
+	 *
+	 * Tiền điều kiện:
+	 * - Repository đã được khởi tạo hợp lệ.
+	 *
+	 * Hậu điều kiện:
+	 * - Nếu phim tồn tại và đang kinh doanh, trả về phim tương ứng.
+	 * - Phim không tồn tại, phim đã ngừng kinh doanh, mã phim null, rỗng
+	 *   hoặc chỉ chứa khoảng trắng đều bị từ chối bằng EntityNotFoundException.
+	 * - Không thay đổi dữ liệu trong Repository.
+	 *
+	 * @param maPhim mã phim cần tra cứu
+	 * @return phim đang kinh doanh có mã tương ứng
+	 * @throws EntityNotFoundException nếu không tìm thấy phim công khai có mã đã cho
+	 */
+	public Phim timPhimDangKinhDoanhTheoMa(String maPhim)
+	        throws EntityNotFoundException {
+	    // Bước 1: Mã không có nội dung thì chắc chắn không có phim tương ứng
+	    if (maPhim == null || maPhim.isBlank()) {
+	        throw new EntityNotFoundException("Không tìm thấy phim: mã phim không được để trống");
+	    }
+	    // Bước 2: Tìm phim theo mã (tái sử dụng nghiệp vụ có sẵn)
+	    Phim phim = timPhimTheoMa(maPhim);
+	    // Bước 3: Phim ngừng kinh doanh không được công khai
+	    if (!phim.isDangKinhDoanh()) {
+	        throw new EntityNotFoundException("Không tìm thấy phim có mã: " + maPhim.trim());
+	    }
+	    // Bước 4: Trả về phim hợp lệ, không thay đổi dữ liệu
+	    return phim;
+	}
 }

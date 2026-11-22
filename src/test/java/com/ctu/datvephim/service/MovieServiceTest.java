@@ -80,6 +80,24 @@ class MovieServiceTest {
             return danhSach.stream().filter(dieuKien).collect(Collectors.toList());
         });
     }
+    /**
+     * Tạo phim giả lập đang kinh doanh và có tên phim.
+     */
+    private Phim taoPhimDangKinhDoanhCoTen(String tenPhim) {
+        Phim phim = mock(Phim.class);
+        when(phim.isDangKinhDoanh()).thenReturn(true);
+        when(phim.getTenPhim()).thenReturn(tenPhim);
+        return phim;
+    }
+
+    /**
+     * Kiểm tra nghiệp vụ chỉ đọc: không ghi, cập nhật hoặc xóa dữ liệu trong Repository phim.
+     */
+    private void kiemTraKhongGhiDuLieuPhim() throws Exception {
+        verify(phimRepository, never()).save(anyString(), ArgumentMatchers.<Phim>any());
+        verify(phimRepository, never()).update(anyString(), ArgumentMatchers.<Phim>any());
+        verify(phimRepository, never()).deleteById(anyString());
+    }
 
     // ======================= 1. KIỂM THỬ CONSTRUCTOR =======================
 
@@ -435,5 +453,124 @@ class MovieServiceTest {
         long ketQua = movieService.demSoLuongPhim();
         // Assert
         assertEquals(0L, ketQua);
+    }
+ // ======================= 10. KIỂM THỬ timPhimDangKinhDoanhTheoMa() =======================
+
+    @Test
+    @DisplayName("M01: Tra cứu chi tiết phim đang kinh doanh thành công")
+    void testTimPhimDangKinhDoanhTheoMa_ThanhCong() throws Exception {
+        // Arrange
+        Phim phim = taoPhimTheoTrangThai(true);
+        when(phimRepository.findById("P001")).thenReturn(Optional.of(phim));
+        // Act
+        Phim ketQua = movieService.timPhimDangKinhDoanhTheoMa("P001");
+        // Assert
+        assertSame(phim, ketQua);
+        verify(phimRepository, times(1)).findById("P001");
+        kiemTraKhongGhiDuLieuPhim();
+    }
+
+    @Test
+    @DisplayName("M02: Phim không tồn tại bị từ chối - Ném EntityNotFoundException")
+    void testTimPhimDangKinhDoanhTheoMa_KhongTonTai_ThrowsException() throws Exception {
+        // Arrange
+        when(phimRepository.findById("P999")).thenReturn(Optional.empty());
+        // Act & Assert
+        EntityNotFoundException ex = assertThrows(EntityNotFoundException.class,
+                () -> movieService.timPhimDangKinhDoanhTheoMa("P999"));
+        assertTrue(ex.getMessage().contains("P999"));
+        kiemTraKhongGhiDuLieuPhim();
+    }
+
+    @Test
+    @DisplayName("M02 (bổ sung): Mã phim null, rỗng hoặc chỉ có khoảng trắng - Ném EntityNotFoundException")
+    void testTimPhimDangKinhDoanhTheoMa_MaKhongCoNoiDung_ThrowsException() {
+        // Arrange
+        // Act & Assert
+        assertThrows(EntityNotFoundException.class, () -> movieService.timPhimDangKinhDoanhTheoMa(null));
+        assertThrows(EntityNotFoundException.class, () -> movieService.timPhimDangKinhDoanhTheoMa(""));
+        assertThrows(EntityNotFoundException.class, () -> movieService.timPhimDangKinhDoanhTheoMa("   "));
+        verifyNoInteractions(phimRepository);
+    }
+
+    @Test
+    @DisplayName("M03: Phim ngừng kinh doanh không được trả cho API công khai")
+    void testTimPhimDangKinhDoanhTheoMa_NgungKinhDoanh_ThrowsException() throws Exception {
+        // Arrange
+        Phim phimNgungKinhDoanh = taoPhimTheoTrangThai(false);
+        when(phimRepository.findById("P003")).thenReturn(Optional.of(phimNgungKinhDoanh));
+        // Act & Assert
+        EntityNotFoundException ex = assertThrows(EntityNotFoundException.class,
+                () -> movieService.timPhimDangKinhDoanhTheoMa("P003"));
+        assertTrue(ex.getMessage().contains("P003"));
+        kiemTraKhongGhiDuLieuPhim();
+    }
+
+    @Test
+    @DisplayName("M03 (bổ sung): timPhimTheoMa() vẫn trả phim ngừng kinh doanh cho nghiệp vụ nội bộ")
+    void testTimPhimTheoMa_VanTraPhimNgungKinhDoanh() throws Exception {
+        // Arrange
+        Phim phimNgungKinhDoanh = mock(Phim.class);
+        when(phimRepository.findById("P003")).thenReturn(Optional.of(phimNgungKinhDoanh));
+        // Act
+        Phim ketQua = movieService.timPhimTheoMa("P003");
+        // Assert
+        assertSame(phimNgungKinhDoanh, ketQua);
+    }
+
+    // ======================= 11. KIỂM THỬ timPhimDangKinhDoanhTheoTen() =======================
+
+    @Test
+    @DisplayName("M04: Tìm kiếm tên phim không phân biệt hoa/thường và không trả phim ngừng kinh doanh")
+    void testTimPhimDangKinhDoanhTheoTen_KhongPhanBietHoaThuong() throws Exception {
+        // Arrange
+        Phim avatar = taoPhimDangKinhDoanhCoTen("Avatar");
+        Phim avengers = taoPhimDangKinhDoanhCoTen("Avengers");
+        Phim avatarCu = taoPhimTheoTrangThai(false);
+        cauHinhFindAllBy(List.of(avatar, avengers, avatarCu));
+        // Act
+        List<Phim> ketQuaChuThuong = movieService.timPhimDangKinhDoanhTheoTen("avatar");
+        List<Phim> ketQuaChuHoa = movieService.timPhimDangKinhDoanhTheoTen("AVATAR");
+        // Assert
+        assertEquals(List.of(avatar), ketQuaChuThuong);
+        assertEquals(ketQuaChuThuong, ketQuaChuHoa);
+        kiemTraKhongGhiDuLieuPhim();
+    }
+
+    @Test
+    @DisplayName("M04 (bổ sung): Tìm theo một phần tên và loại khoảng trắng đầu/cuối của từ khóa")
+    void testTimPhimDangKinhDoanhTheoTen_MotPhanTenVaKhoangTrang() {
+        // Arrange
+        Phim avatar = taoPhimDangKinhDoanhCoTen("Avatar");
+        Phim avengers = taoPhimDangKinhDoanhCoTen("Avengers");
+        cauHinhFindAllBy(List.of(avatar, avengers));
+        // Act
+        List<Phim> ketQua = movieService.timPhimDangKinhDoanhTheoTen("  VEN ");
+        // Assert
+        assertEquals(List.of(avengers), ketQua);
+    }
+
+    @Test
+    @DisplayName("M05: Không tìm thấy tên phù hợp - Trả danh sách rỗng")
+    void testTimPhimDangKinhDoanhTheoTen_KhongTimThay_TraDanhSachRong() {
+        // Arrange
+        Phim avatar = taoPhimDangKinhDoanhCoTen("Avatar");
+        cauHinhFindAllBy(List.of(avatar));
+        // Act
+        List<Phim> ketQua = movieService.timPhimDangKinhDoanhTheoTen("khongcotai");
+        // Assert
+        assertNotNull(ketQua);
+        assertTrue(ketQua.isEmpty());
+    }
+
+    @Test
+    @DisplayName("M06: Từ khóa null, rỗng hoặc chỉ có khoảng trắng bị từ chối - Ném IllegalArgumentException")
+    void testTimPhimDangKinhDoanhTheoTen_TuKhoaKhongHopLe_ThrowsException() {
+        // Arrange
+        // Act & Assert
+        assertThrows(IllegalArgumentException.class, () -> movieService.timPhimDangKinhDoanhTheoTen(null));
+        assertThrows(IllegalArgumentException.class, () -> movieService.timPhimDangKinhDoanhTheoTen(""));
+        assertThrows(IllegalArgumentException.class, () -> movieService.timPhimDangKinhDoanhTheoTen("   "));
+        verifyNoInteractions(phimRepository);
     }
 }
