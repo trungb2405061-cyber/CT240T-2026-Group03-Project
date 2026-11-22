@@ -22,6 +22,10 @@ import com.ctu.datvephim.dto.response.ApiErrorResponse;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.exception.ValidationException;
+import com.ctu.datvephim.exception.AuthenticationException;
+import com.ctu.datvephim.exception.BookingNotAllowedException;
+import com.ctu.datvephim.exception.DuplicateKeyException;
+import com.ctu.datvephim.exception.SeatUnavailableException;
 
 /**
  * Bộ xử lý ngoại lệ tập trung cho REST API.
@@ -62,6 +66,58 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleNotFound(EntityNotFoundException ex, HttpServletRequest request) {
         return taoResponse(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request);
     }
+    
+	/**
+	 * Xử lý lỗi trùng dữ liệu.
+	 *
+	 * Ví dụ: email hoặc mã định danh đã tồn tại.
+	 *
+	 * @param ex ngoại lệ do nghiệp vụ phát sinh
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng thông tin lỗi
+	 */
+	@ExceptionHandler(DuplicateKeyException.class)
+	public ResponseEntity<ApiErrorResponse> handleDuplicateKey(DuplicateKeyException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "DUPLICATE_RESOURCE", ex.getMessage(), request);
+	}
+    
+	/**
+	 * Xử lý trường hợp ghế không còn khả dụng.
+	 *
+	 * @param ex ngoại lệ khi ghế không thể đặt
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng mã SEAT_UNAVAILABLE
+	 */
+	@ExceptionHandler(SeatUnavailableException.class)
+	public ResponseEntity<ApiErrorResponse> handleSeatUnavailable(SeatUnavailableException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "SEAT_UNAVAILABLE", ex.getMessage(), request);
+	}
+
+	/**
+	 * Xử lý thao tác đặt hoặc hủy vé không được phép.
+	 *
+	 * @param ex ngoại lệ do BookingService phát sinh
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng mã BOOKING_NOT_ALLOWED
+	 */
+	@ExceptionHandler(BookingNotAllowedException.class)
+	public ResponseEntity<ApiErrorResponse> handleBookingNotAllowed(BookingNotAllowedException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "BOOKING_NOT_ALLOWED", ex.getMessage(), request);
+	}
+
+	/**
+	 * Xử lý lỗi xác thực tài khoản từ AuthService Java Core.
+	 *
+	 * Không tiết lộ lý do xác thực thất bại để tránh làm lộ thông tin trạng thái tài khoản.
+	 *
+	 * @param ex ngoại lệ xác thực
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 401 cùng mã INVALID_CREDENTIALS
+	 */
+	@ExceptionHandler(AuthenticationException.class)
+	public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Thông tin đăng nhập không hợp lệ", request);
+	}
 
     /**
      * 4. Xử lý lỗi hệ thống ngoài dự kiến.
