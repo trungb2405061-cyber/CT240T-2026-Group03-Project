@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 
@@ -32,6 +33,7 @@ import com.ctu.datvephim.exception.SeatUnavailableException;
  * Controller giả bên dưới chỉ được sử dụng trong môi trường kiểm thử.
  */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import({
 	GlobalExceptionHandler.class,
 	GlobalExceptionHandlerTest.TestController.class
