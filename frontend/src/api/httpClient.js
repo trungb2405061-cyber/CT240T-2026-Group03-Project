@@ -1,17 +1,38 @@
 /**
  * HTTP Client dùng chung cho toàn bộ frontend.
- *
- * Sử dụng Fetch API để giao tiếp với Spring Boot REST API.
  */
-
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || '/api'
 ).replace(/\/+$/, '')
 
 /**
- * Biểu diễn lỗi API hoặc lỗi kết nối.
- *
- * Cấu trúc tương thích với ApiErrorResponse của backend Spring Boot.
+ * Danh sách các hàm lắng nghe sự kiện khi backend từ chối Bearer Token.
+ */
+const unauthorizedListeners = new Set()
+
+/**
+ * Đăng ký lắng nghe sự kiện phiên không hợp lệ.
+ * Trả về hàm hủy đăng ký.
+ */
+export function subscribeUnauthorized(listener) {
+  unauthorizedListeners.add(listener)
+
+  return () => {
+    unauthorizedListeners.delete(listener)
+  }
+}
+
+/**
+ * Thông báo token bị backend từ chối.
+ */
+function notifyUnauthorized(token) {
+  for (const listener of unauthorizedListeners) {
+    listener(token)
+  }
+}
+
+/**
+ * Biểu diễn lỗi API theo ApiErrorResponse.
  */
 export class ApiError extends Error {
   constructor({
@@ -31,10 +52,6 @@ export class ApiError extends Error {
 
 /**
  * Gửi HTTP Request đến backend.
- *
- * @param {string} path Đường dẫn API
- * @param {object} options Cấu hình request
- * @returns {Promise<unknown>} Dữ liệu từ backend
  */
 async function request(
   path,
@@ -45,24 +62,20 @@ async function request(
     signal,
   } = {},
 ) {
-  // Ví dụ: /api + /movies = /api/movies
   const normalizedPath = path.startsWith('/')
     ? path
     : `/${path}`
 
   const url = `${API_BASE_URL}${normalizedPath}`
 
-  // Khởi tạo HTTP Header
   const headers = {
     Accept: 'application/json',
   }
 
-  // Chỉ thêm Content-Type khi thực sự có JSON Body.
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
 
-  // Chỉ gửi Bearer Token khi được cung cấp.
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
@@ -80,11 +93,9 @@ async function request(
 
   let response
 
-  // 1. Gửi request
   try {
     response = await fetch(url, fetchOptions)
   } catch (cause) {
-    // Request bị hủy chủ động không phải lỗi nghiệp vụ.
     if (cause?.name === 'AbortError') {
       throw cause
     }
@@ -97,12 +108,11 @@ async function request(
     })
   }
 
-  // 2. HTTP 204 không chứa Response Body.
+  // HTTP 204 không chứa Response Body.
   if (response.status === 204) {
     return null
   }
 
-  // 3. Đọc dữ liệu phản hồi.
   let responseText
 
   try {
@@ -126,15 +136,13 @@ async function request(
     try {
       data = JSON.parse(responseText)
     } catch {
-      // Xử lý riêng bên dưới nếu phản hồi
-      // không có định dạng JSON hợp lệ.
       data = null
     }
   }
 
-  // 4. Xử lý lỗi HTTP từ backend.
+  // Xử lý lỗi HTTP.
   if (!response.ok) {
-    throw new ApiError({
+    const apiError = new ApiError({
       status: response.status,
       error: data?.error || 'HTTP_ERROR',
       message:
@@ -142,9 +150,20 @@ async function request(
         `Yêu cầu thất bại (HTTP ${response.status}).`,
       path: data?.path || normalizedPath,
     })
+
+    // Chỉ thông báo khi token thực sự bị từ chối.
+    if (
+      token &&
+      apiError.status === 401 &&
+      apiError.error === 'UNAUTHENTICATED'
+    ) {
+      notifyUnauthorized(token)
+    }
+
+    throw apiError
   }
 
-  // 5. API thành công nhưng không trả JSON hợp lệ.
+  // Response thành công nhưng không có JSON hợp lệ.
   if (data === null) {
     throw new ApiError({
       status: response.status,
@@ -154,7 +173,6 @@ async function request(
     })
   }
 
-  // 6. Trả dữ liệu JSON thành công.
   return data
 }
 
