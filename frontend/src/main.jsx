@@ -3,15 +3,20 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 
 import App from './App.jsx'
-import './styles/global.css'
 
-/**
- * Điểm khởi động của ứng dụng React.
- */
+import {
+  AuthProvider,
+} from './context/AuthContext'
+
+import './styles/global.css'
+import './styles/account.css'
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 )

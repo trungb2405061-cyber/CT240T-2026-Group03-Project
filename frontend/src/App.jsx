@@ -11,11 +11,19 @@ import ApiConnectionCheck from './components/ApiConnectionCheck'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
+import ProfilePage from './pages/ProfilePage'
+import ChangePasswordPage from './pages/ChangePasswordPage'
+
 /**
- * Cấu hình điều hướng chung của hệ thống.
+ * Cấu hình điều hướng chung.
  *
- * Đợt 1: chuẩn bị đầy đủ route.
- * Các đợt tiếp theo thay thế PlaceholderPage bằng những trang chức năng thực tế.
+ * - Công khai: phim, suất chiếu, xem ghế.
+ * - Hai vai trò: hồ sơ, đổi mật khẩu.
+ * - Khách hàng: lịch sử và chi tiết đơn.
+ *
+ * Công việc sau sẽ bổ sung nhóm route quản lý.
  */
 export default function App() {
   return (
@@ -23,14 +31,22 @@ export default function App() {
 
       <Route element={<AppLayout />}>
 
-        {/* Trang chủ */}
+        {/* =====================================
+            TRANG CHỦ
+        ===================================== */}
+
         <Route
           index
-          element={<Navigate to="/movies" replace />}
+          element={
+            <Navigate
+              to="/movies"
+              replace
+            />
+          }
         />
 
         {/* =====================================
-            NHÓM TRANG PHIM - THÀNH VIÊN 2
+            TRANG PHIM - THÀNH VIÊN 2
         ===================================== */}
 
         <Route
@@ -58,8 +74,7 @@ export default function App() {
         />
 
         {/* =====================================
-            NHÓM TRANG SUẤT CHIẾU VÀ GHẾ
-            THÀNH VIÊN 2
+            SUẤT CHIẾU VÀ GHẾ - THÀNH VIÊN 2
         ===================================== */}
 
         <Route
@@ -96,64 +111,59 @@ export default function App() {
         />
 
         {/* =====================================
-            NHÓM TRANG TÀI KHOẢN - TV1 ĐỢT 2
+            TÀI KHOẢN CÔNG KHAI - THÀNH VIÊN 1
         ===================================== */}
 
         <Route
           path="/login"
-          element={
-            <PlaceholderPage
-              title="Đăng nhập"
-              description="Đăng nhập vào tài khoản Cinema Booking."
-              owner="Thành viên 1 - Đợt 2"
-            />
-          }
+          element={<LoginPage />}
         />
 
         <Route
           path="/register"
-          element={
-            <PlaceholderPage
-              title="Đăng ký"
-              description="Tạo tài khoản khách hàng mới."
-              owner="Thành viên 1 - Đợt 2"
-            />
-          }
+          element={<RegisterPage />}
         />
 
         {/* =====================================
-            NHÓM TRANG YÊU CẦU ĐĂNG NHẬP
-
-            Đợt 1: mặc định chưa đăng nhập.
-            Đợt 2: kết nối AuthContext.
+            TRANG DÀNH CHO HAI VAI TRÒ
         ===================================== */}
 
-        <Route element={<ProtectedRoute />}>
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                'KHACH_HANG',
+                'QUAN_LY',
+              ]}
+            />
+          }
+        >
 
-          {/* Hồ sơ - Thành viên 1 */}
           <Route
             path="/profile"
-            element={
-              <PlaceholderPage
-                title="Hồ sơ cá nhân"
-                description="Xem và cập nhật thông tin tài khoản."
-                owner="Thành viên 1 - Đợt 2"
-              />
-            }
+            element={<ProfilePage />}
           />
 
           <Route
             path="/profile/password"
-            element={
-              <PlaceholderPage
-                title="Đổi mật khẩu"
-                description="Thay đổi mật khẩu tài khoản hiện tại."
-                owner="Thành viên 1 - Đợt 2"
-              />
-            }
+            element={<ChangePasswordPage />}
           />
 
-          {/* Quản lý đơn - Thành viên 3 */}
+        </Route>
+
+        {/* =====================================
+            TRANG CHỈ DÀNH CHO KHÁCH HÀNG
+            THÀNH VIÊN 3
+        ===================================== */}
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={['KHACH_HANG']}
+            />
+          }
+        >
+
           <Route
             path="/bookings"
             element={
@@ -178,7 +188,11 @@ export default function App() {
 
         </Route>
 
-        {/* Đường dẫn không tồn tại */}
+        {/* =====================================
+            Nhóm route /admin sẽ được bổ sung và bảo vệ dành riêng cho QUAN_LY.
+        ===================================== */}
+
+        {/* TRANG KHÔNG TỒN TẠI */}
         <Route
           path="*"
           element={<NotFoundPage />}
