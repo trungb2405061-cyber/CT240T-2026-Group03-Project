@@ -5,6 +5,10 @@ import {
     clearStatus,
 } from '../components/statusMessage.js'
 
+import {
+    requireAuth,
+} from '../auth/authGuard.js'
+
 import { httpClient } from '../api/httpClient.js'
 
 
@@ -13,6 +17,49 @@ import { httpClient } from '../api/httpClient.js'
 // ========================================
 
 initLayout()
+
+// Kiểm tra quyền truy cập các trang quản lý đơn đang ở trạng thái giữ chỗ.
+const customerOnlyPages = [
+
+    '/pages/bookings.html',
+
+    '/pages/booking-detail.html',
+]
+
+
+async function protectBookingPlaceholder() {
+
+    const currentPath =
+        window.location.pathname
+
+    if (!customerOnlyPages.includes(currentPath)) {
+
+        return
+    }
+
+    const card =
+        document.querySelector('main .card')
+
+    if (card) {
+
+        card.hidden = true
+
+        card.setAttribute(
+            'data-private',
+            ''
+        )
+    }
+
+    const session =
+        await requireAuth(['KHACH_HANG'])
+
+    if (session && card) {
+
+        card.hidden = false
+    }
+}
+
+protectBookingPlaceholder()
 
 // ========================================
 // 2. LẤY CÁC PHẦN TỬ KIỂM TRA API

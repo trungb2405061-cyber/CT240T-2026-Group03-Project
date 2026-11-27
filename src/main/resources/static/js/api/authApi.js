@@ -38,12 +38,14 @@ export const authApi = {
      *
      * POST /api/auth/logout
      */
-    logout(token) {
-
+    logout(token, options = {}) {
         return httpClient.post(
             '/auth/logout',
             undefined,
-            { token }
+            {
+                ...options,
+                token,
+            }
         )
     },
 }

@@ -3,12 +3,15 @@
 
 <head>
     <meta charset="UTF-8">
+
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
 
     <title>Đăng nhập | Cinema Booking</title>
 
     <link rel="stylesheet" href="/css/global.css">
+
+    <link rel="stylesheet" href="/css/account.css">
 </head>
 
 <body>
@@ -16,35 +19,107 @@
     <header id="app-header"></header>
 
     <main class="main-content">
-        <div class="container">
 
-            <section class="page-heading">
-                <h1>Đăng nhập</h1>
-            </section>
+        <div class="container account-page">
 
-            <div id="page-status" hidden></div>
+            <section class="card account-card">
 
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
+                <div class="account-heading">
 
-                <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
+                    <div class="account-icon"
+                         aria-hidden="true">
+
+                        🎬
+
+                    </div>
+
+                    <h1>Đăng nhập</h1>
+
+                    <p>Chào mừng bạn đến với Cinema Booking.</p>
+
+                </div>
+
+                <div id="page-status" hidden></div>
+
+                <form id="login-form"
+                      class="account-form"
+                      method="post">
+
+                    <fieldset disabled>
+
+                        <div class="form-group">
+
+                            <label class="form-label"
+                                   for="email">
+
+                                Email
+
+                            </label>
+
+                            <input id="email"
+                                   name="email"
+                                   class="form-control"
+                                   type="email"
+                                   autocomplete="username"
+                                   placeholder="Nhập địa chỉ email"
+                                   required>
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label class="form-label"
+                                   for="matKhau">
+
+                                Mật khẩu
+
+                            </label>
+
+                            <input id="matKhau"
+                                   name="matKhau"
+                                   class="form-control"
+                                   type="password"
+                                   autocomplete="current-password"
+                                   placeholder="Nhập mật khẩu"
+                                   required>
+
+                        </div>
+
+                        <button type="submit"
+                                class="btn btn-primary account-submit">
+
+                            Đăng nhập
+
+                        </button>
+
+                    </fieldset>
+
+                </form>
+
+                <p class="account-help">
+
+                    Chưa có tài khoản?
+
+                    <a id="register-link"
+                       href="/pages/register.html"
+                       class="account-link">
+
+                        Đăng ký
+
+                    </a>
+
                 </p>
 
-                <a href="/pages/movies.html"
-                   class="btn btn-secondary">
-                    Về danh sách phim
-                </a>
             </section>
 
         </div>
+
     </main>
 
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/placeholder.js">
+            src="/js/pages/login.js">
     </script>
 
 </body>
