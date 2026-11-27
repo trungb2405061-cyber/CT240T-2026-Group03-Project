@@ -1,0 +1,253 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Đăng ký | Cinema Booking</title>
+
+    <link rel="stylesheet" href="/css/global.css">
+
+    <link rel="stylesheet" href="/css/account.css">
+</head>
+
+<body>
+
+    <header id="app-header"></header>
+
+    <main class="main-content">
+
+        <div class="container account-page">
+
+            <section class="card account-card account-card-wide">
+
+                <div class="account-heading">
+
+                    <div class="account-icon"
+                         aria-hidden="true">
+                        🎬
+                    </div>
+
+                    <h1>Tạo tài khoản</h1>
+
+                    <p>Đăng ký để bắt đầu đặt vé xem phim.</p>
+
+                </div>
+
+                <div id="page-status" hidden></div>
+
+                <form id="register-form"
+                      class="account-form"
+                      method="post">
+
+                    <fieldset disabled>
+
+                        <div class="account-fields">
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="hoTen">
+
+                                    Họ và tên
+
+                                    <span class="required-mark">*</span>
+
+                                </label>
+
+                                <input id="hoTen"
+                                       name="hoTen"
+                                       class="form-control"
+                                       type="text"
+                                       autocomplete="name"
+                                       placeholder="Nhập họ và tên"
+                                       required>
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="email">
+
+                                    Email
+
+                                    <span class="required-mark">*</span>
+
+                                </label>
+
+                                <input id="email"
+                                       name="email"
+                                       class="form-control"
+                                       type="email"
+                                       autocomplete="email"
+                                       placeholder="Nhập địa chỉ email"
+                                       required>
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="soDienThoai">
+
+                                    Số điện thoại
+
+                                    <span class="required-mark">*</span>
+
+                                </label>
+
+                                <input id="soDienThoai"
+                                       name="soDienThoai"
+                                       class="form-control"
+                                       type="tel"
+                                       autocomplete="tel"
+                                       placeholder="Nhập số điện thoại"
+                                       required>
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="ngaySinh">
+
+                                    Ngày sinh
+
+                                </label>
+
+                                <input id="ngaySinh"
+                                       name="ngaySinh"
+                                       class="form-control"
+                                       type="date"
+                                       autocomplete="bday">
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="gioiTinh">
+
+                                    Giới tính
+
+                                </label>
+
+                                <input id="gioiTinh"
+                                       name="gioiTinh"
+                                       class="form-control"
+                                       type="text"
+                                       placeholder="Không bắt buộc">
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="diaChi">
+
+                                    Địa chỉ
+
+                                </label>
+
+                                <input id="diaChi"
+                                       name="diaChi"
+                                       class="form-control"
+                                       type="text"
+                                       autocomplete="street-address"
+                                       placeholder="Không bắt buộc">
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="matKhau">
+
+                                    Mật khẩu
+
+                                    <span class="required-mark">*</span>
+
+                                </label>
+
+                                <input id="matKhau"
+                                       name="matKhau"
+                                       class="form-control"
+                                       type="password"
+                                       autocomplete="new-password"
+                                       placeholder="Nhập mật khẩu"
+                                       minlength="8"
+                                       required>
+
+                                <span class="form-hint">
+                                    Tối thiểu 8 ký tự.
+                                </span>
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label class="form-label"
+                                       for="xacNhanMatKhau">
+
+                                    Xác nhận mật khẩu
+
+                                    <span class="required-mark">*</span>
+
+                                </label>
+
+                                <input id="xacNhanMatKhau"
+                                       name="xacNhanMatKhau"
+                                       class="form-control"
+                                       type="password"
+                                       autocomplete="new-password"
+                                       placeholder="Nhập lại mật khẩu"
+                                       required>
+
+                            </div>
+
+                        </div>
+
+                        <button type="submit"
+                                class="btn btn-primary account-submit">
+
+                            Đăng ký
+
+                        </button>
+
+                    </fieldset>
+
+                </form>
+
+                <p class="account-help">
+
+                    Bạn đã có tài khoản?
+
+                    <a id="login-link"
+                       href="/pages/login.html"
+                       class="account-link">
+
+                        Đăng nhập
+
+                    </a>
+
+                </p>
+
+            </section>
+
+        </div>
+
+    </main>
+
+    <footer id="app-footer"></footer>
+
+    <script type="module"
+            src="/js/pages/register.js">
+    </script>
+
+</body>
+
+</html>

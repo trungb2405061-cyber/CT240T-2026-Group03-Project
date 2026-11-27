@@ -1,0 +1,296 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Hồ sơ cá nhân | Cinema Booking</title>
+
+    <link rel="stylesheet" href="/css/global.css">
+
+    <link rel="stylesheet" href="/css/account.css">
+</head>
+
+<body data-auth-required>
+
+    <header id="app-header"></header>
+
+    <main class="main-content">
+
+        <div class="container">
+
+            <section class="page-heading">
+
+                <h1>Hồ sơ cá nhân</h1>
+
+                <p class="muted-text">
+
+                    Xem và cập nhật thông tin tài khoản của bạn.
+
+                </p>
+
+            </section>
+
+            <div id="page-status" hidden></div>
+
+            <button id="retry-profile"
+                    class="btn btn-secondary"
+                    type="button"
+                    hidden>
+
+                Thử tải lại hồ sơ
+
+            </button>
+
+            <!--
+                Nội dung chỉ được hiển thị
+                sau khi xác thực và tải dữ liệu thành công.
+            -->
+            <div id="profile-content"
+                 class="profile-grid"
+                 data-private
+                 hidden>
+
+                <!-- ==============================
+                     THÔNG TIN TÀI KHOẢN CHỈ ĐỌC
+                     ============================== -->
+
+                <aside class="card profile-summary">
+
+                    <div id="profile-avatar"
+                         class="profile-avatar"
+                         aria-hidden="true">
+
+                        ?
+
+                    </div>
+
+                    <h2 id="profile-name"></h2>
+
+                    <span id="profile-role"
+                          class="profile-role">
+                    </span>
+
+                    <p id="profile-email"
+                       class="profile-email">
+                    </p>
+
+                    <hr class="account-divider">
+
+                    <dl class="profile-details">
+
+                        <div class="profile-detail">
+
+                            <dt>Mã tài khoản</dt>
+
+                            <dd id="profile-id"></dd>
+
+                        </div>
+
+                        <div class="profile-detail">
+
+                            <dt>Trạng thái tài khoản</dt>
+
+                            <dd id="profile-status"></dd>
+
+                        </div>
+
+                        <div id="profile-points-row"
+                             class="profile-detail"
+                             hidden>
+
+                            <dt>Điểm tích lũy</dt>
+
+                            <dd id="profile-points"></dd>
+
+                        </div>
+
+                    </dl>
+
+                    <a href="/pages/change-password.html"
+                       class="btn btn-outline profile-password-link">
+
+                        Đổi mật khẩu
+
+                    </a>
+
+                </aside>
+
+                <!-- ==============================
+                     BIỂU MẪU CẬP NHẬT HỒ SƠ
+                     ============================== -->
+
+                <section class="card profile-editor">
+
+                    <h2>Thông tin cá nhân</h2>
+
+                    <p class="profile-editor-description">
+
+                        Bạn có thể chỉnh sửa thông tin
+                        cá nhân và thông tin liên hệ.
+
+                    </p>
+
+                    <form id="profile-form"
+                          class="account-form"
+                          method="post">
+
+                        <fieldset disabled>
+
+                            <div class="account-fields">
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="hoTen">
+
+                                        Họ và tên
+
+                                        <span class="required-mark">*</span>
+
+                                    </label>
+
+                                    <input id="hoTen"
+                                           name="hoTen"
+                                           class="form-control"
+                                           type="text"
+                                           autocomplete="name"
+                                           required>
+
+                                </div>
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="email">
+
+                                        Email
+
+                                        <span class="required-mark">*</span>
+
+                                    </label>
+
+                                    <input id="email"
+                                           name="email"
+                                           class="form-control"
+                                           type="email"
+                                           autocomplete="email"
+                                           required>
+
+                                </div>
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="soDienThoai">
+
+                                        Số điện thoại
+
+                                        <span class="required-mark">*</span>
+
+                                    </label>
+
+                                    <input id="soDienThoai"
+                                           name="soDienThoai"
+                                           class="form-control"
+                                           type="tel"
+                                           autocomplete="tel"
+                                           required>
+
+                                </div>
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="ngaySinh">
+
+                                        Ngày sinh
+
+                                    </label>
+
+                                    <input id="ngaySinh"
+                                           name="ngaySinh"
+                                           class="form-control"
+                                           type="date"
+                                           autocomplete="bday">
+
+                                </div>
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="gioiTinh">
+
+                                        Giới tính
+
+                                    </label>
+
+                                    <input id="gioiTinh"
+                                           name="gioiTinh"
+                                           class="form-control"
+                                           type="text">
+
+                                </div>
+
+                                <div class="form-group">
+
+                                    <label class="form-label"
+                                           for="diaChi">
+
+                                        Địa chỉ
+
+                                    </label>
+
+                                    <input id="diaChi"
+                                           name="diaChi"
+                                           class="form-control"
+                                           type="text"
+                                           autocomplete="street-address">
+
+                                </div>
+
+                            </div>
+
+                            <div class="button-group">
+
+                                <button type="submit"
+                                        class="btn btn-primary">
+
+                                    Lưu thay đổi
+
+                                </button>
+
+                                <button id="reset-profile"
+                                        type="button"
+                                        class="btn btn-secondary">
+
+                                    Khôi phục
+
+                                </button>
+
+                            </div>
+
+                        </fieldset>
+
+                    </form>
+
+                </section>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <footer id="app-footer"></footer>
+
+    <script type="module"
+            src="/js/pages/profile.js">
+    </script>
+
+</body>
+
+</html>

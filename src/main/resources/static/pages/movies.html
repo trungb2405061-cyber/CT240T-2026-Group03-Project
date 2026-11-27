@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Danh sách phim | Cinema Booking</title>
+
+    <link rel="stylesheet" href="/css/global.css">
+</head>
+
+<body>
+
+    <header id="app-header"></header>
+
+    <main class="main-content">
+
+        <div class="container">
+
+            <section class="page-heading">
+
+                <h1>Danh sách phim</h1>
+
+                <p class="muted-text">
+                    Khám phá các bộ phim đang kinh doanh.
+                </p>
+
+            </section>
+
+            <div id="page-status" hidden></div>
+
+            <section class="card">
+
+                <h2>Trang đang được phát triển</h2>
+
+                <p class="muted-text">
+                    Thành viên 2 sẽ xây dựng giao diện
+                    danh sách và tìm kiếm phim tại đây.
+                </p>
+
+            </section>
+
+            <!-- Khu vực kiểm tra kết nối backend.
+                Xóa khi giao diện danh sách phim thật đã được hoàn thành. -->
+            <section class="card">
+
+                <h2>Kiểm tra kết nối backend</h2>
+
+                <p class="muted-text">
+                    Kiểm tra nền tảng Spring Boot REST API.
+                </p>
+
+                <div class="button-group">
+
+                    <button
+                        id="check-public-api"
+                        class="btn btn-primary"
+                        type="button">
+                        Kiểm tra API công khai
+                    </button>
+
+                    <button
+                        id="check-protected-api"
+                        class="btn btn-secondary"
+                        type="button">
+                        Kiểm tra API bảo vệ
+                    </button>
+
+                </div>
+
+                <div id="api-check-status" hidden></div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+    <footer id="app-footer"></footer>
+
+    <script type="module"
+            src="/js/pages/placeholder.js">
+    </script>
+
+</body>
+
+</html>
