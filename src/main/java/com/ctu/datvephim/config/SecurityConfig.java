@@ -75,20 +75,57 @@ public class SecurityConfig {
             .logout(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // API công khai Bước I, II và xem ghế Bước III
-                .requestMatchers(HttpMethod.GET, "/api/movies", "/api/movies/*").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/movies/*/showtimes").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/showtimes/available", "/api/showtimes/*", "/api/showtimes/*/seats").permitAll()
-                // API đăng ký và đăng nhập công khai
-                .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                // API yêu cầu đăng nhập (KHACH_HANG hoặc QUAN_LY)
-                .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
-                .requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
-                // API đặt vé và quản lý đơn chỉ dành cho khách hàng
-                .requestMatchers("/api/bookings", "/api/bookings/**").hasRole("KHACH_HANG")
-                // Mặc định các endpoint khác yêu cầu xác thực
-                .anyRequest().authenticated()
-            )
+            	    // Tài nguyên giao diện tĩnh - Bước IV
+            	    .requestMatchers(
+            	            HttpMethod.GET,
+            	            "/",
+            	            "/index.html",
+            	            "/pages/**",
+            	            "/css/**",
+            	            "/js/**",
+            	            "/images/**",
+            	            "/favicon.ico"
+            	    ).permitAll()
+            	    // API công khai Bước I, II và xem ghế Bước III
+            	    .requestMatchers(
+            	            HttpMethod.GET,
+            	            "/api/movies",
+            	            "/api/movies/*"
+            	    ).permitAll()
+            	    .requestMatchers(
+            	            HttpMethod.GET,
+            	            "/api/movies/*/showtimes"
+            	    ).permitAll()
+            	    .requestMatchers(
+            	            HttpMethod.GET,
+            	            "/api/showtimes/available",
+            	            "/api/showtimes/*",
+            	            "/api/showtimes/*/seats"
+            	    ).permitAll()
+            	    // API đăng ký và đăng nhập công khai
+            	    .requestMatchers(
+            	            HttpMethod.POST,
+            	            "/api/auth/register",
+            	            "/api/auth/login"
+            	    ).permitAll()
+            	    // API yêu cầu đăng nhập
+            	    // KHACH_HANG hoặc QUAN_LY
+            	    .requestMatchers(
+            	            HttpMethod.POST,
+            	            "/api/auth/logout"
+            	    ).authenticated()
+            	    .requestMatchers(
+            	            "/api/users/me",
+            	            "/api/users/me/**"
+            	    ).authenticated()
+            	    // API đặt vé và quản lý đơn chỉ dành cho khách hàng
+            	    .requestMatchers(
+            	            "/api/bookings",
+            	            "/api/bookings/**"
+            	    ).hasRole("KHACH_HANG")
+            	    // Mặc định các endpoint khác yêu cầu xác thực
+            	    .anyRequest().authenticated()
+            	)
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint(authenticationEntryPoint())
                 .accessDeniedHandler(accessDeniedHandler())

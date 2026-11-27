@@ -58,16 +58,3 @@ Desktop.ini
 !.env.example
 local.properties
 /bin/
-
-# ==========================================
-# React - Node.js and Vite
-# ==========================================
-frontend/node_modules/
-frontend/dist/
-frontend/dist-ssr/
-frontend/coverage/
-frontend/.vite/
-
-frontend/.env
-frontend/.env.*
-!frontend/.env.example
