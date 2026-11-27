@@ -1,52 +1,51 @@
 ﻿<!DOCTYPE html>
 <html lang="vi">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chi tiết suất chiếu | Cinema Booking</title>
-
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/showtimes.css">
 </head>
 
 <body>
-
     <header id="app-header"></header>
-
     <main class="main-content">
         <div class="container">
-
             <section class="page-heading">
                 <h1>Chi tiết suất chiếu</h1>
             </section>
-
             <div id="page-status" hidden></div>
-
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
-
-                <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
-                </p>
-
-                <a href="/pages/movies.html"
-                   class="btn btn-secondary">
-                    Về danh sách phim
-                </a>
+            <section id="showtime-content" class="card showtime-detail-card"  hidden>
+                <h2 id="showtime-movie-name"></h2>
+                <dl class="showtime-detail-list">
+                    <dt>Mã suất chiếu</dt>
+                    <dd id="showtime-id"></dd>
+                    <dt>Phòng chiếu</dt>
+                    <dd id="showtime-room"></dd>
+                    <dt>Mã phòng</dt>
+                    <dd id="showtime-room-id"></dd>
+                    <dt>Thời gian bắt đầu</dt>
+                    <dd id="showtime-start"></dd>
+                    <dt>Thời gian kết thúc</dt>
+                    <dd id="showtime-end"></dd>
+                    <dt>Giá vé cơ bản</dt>
+                    <dd id="showtime-price"></dd>
+                    <dt>Trạng thái</dt>
+                    <dd id="showtime-status"></dd>
+                </dl>
+                <div class="button-group">
+                    <a id="choose-seats-link"  href="#"  class="btn btn-primary">
+                        Chọn ghế
+                    </a>
+                    <a href="/pages/showtimes.html" class="btn btn-secondary">
+                        Quay lại suất chiếu
+                    </a>
+                </div>
             </section>
-
         </div>
     </main>
-
     <footer id="app-footer"></footer>
-
-    <script type="module"
-            src="/js/pages/placeholder.js">
-    </script>
-
+    <script type="module" src="/js/pages/showtime-detail.js"> </script>
 </body>
-
 </html>

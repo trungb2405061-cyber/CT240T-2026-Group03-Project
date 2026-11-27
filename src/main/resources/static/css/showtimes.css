@@ -1,0 +1,81 @@
+/* ========================================
+   DANH SÁCH SUẤT CHIẾU
+   ======================================== */
+.showtime-filter {
+    max-width: 360px;
+}
+.showtime-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+.showtime-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 0;
+}
+.showtime-card h3 {
+    margin-bottom: 8px;
+    font-size: 1.1rem;
+}
+.showtime-card p {
+    margin-bottom: 4px;
+}
+.showtime-price {
+    color: var(--color-primary);
+    font-weight: 700;
+}
+.showtime-status {
+    align-self: flex-start;
+    padding: 4px 10px;
+    color: var(--color-success);
+    background: #f0fdf4;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.showtime-card .btn {
+    margin-top: 10px;
+}
+
+/* ========================================
+   CHI TIẾT SUẤT CHIẾU
+   ======================================== */
+.showtime-detail-card {
+    max-width: 800px;
+}
+.showtime-detail-card h2 {
+    font-size: 1.45rem;
+}
+.showtime-detail-list {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 12px;
+}
+.showtime-detail-list dt {
+    font-weight: 600;
+    color: var(--color-dark);
+}
+.showtime-detail-list dd {
+    margin: 0;
+}
+/* ========================================
+   RESPONSIVE
+   ======================================== */
+
+@media (max-width: 700px) {
+    .showtime-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 500px) {
+    .showtime-detail-list {
+        grid-template-columns: 1fr;
+        gap: 4px;
+    }
+    .showtime-detail-list dd {
+        margin-bottom: 10px;
+    }
+}
