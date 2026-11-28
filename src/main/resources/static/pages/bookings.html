@@ -9,9 +9,10 @@
     <title>Lịch sử đặt vé | Cinema Booking</title>
 
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/bookings.css">
 </head>
 
-<body>
+<body data-auth-required>
 
     <header id="app-header"></header>
 
@@ -20,22 +21,78 @@
 
             <section class="page-heading">
                 <h1>Lịch sử đặt vé</h1>
+                <p class="muted-text">
+                    Theo dõi các đơn đặt vé của tài khoản hiện tại theo thứ tự mới nhất trước.
+                </p>
             </section>
 
             <div id="page-status" hidden></div>
 
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
-
-                <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
-                </p>
-
+            <div id="bookings-retry-actions"
+                 class="button-group"
+                 hidden>
+                <button id="retry-bookings"
+                        type="button"
+                        class="btn btn-secondary">
+                    Thử tải lại
+                </button>
                 <a href="/pages/movies.html"
-                   class="btn btn-secondary">
+                   class="btn btn-outline">
                     Về danh sách phim
                 </a>
+            </div>
+
+            <!--
+                Nội dung riêng tư chỉ hiển thị sau khi requireAuth(['KHACH_HANG'])
+                và GET /api/bookings/me thành công với phiên hiện tại.
+            -->
+            <section id="bookings-content"
+                     class="page-section"
+                     data-private
+                     hidden>
+
+                <div class="bookings-toolbar">
+                    <p id="bookings-count"
+                       class="bookings-count">
+                        0 đơn đặt vé
+                    </p>
+
+                    <div class="bookings-toolbar-actions">
+                        <button id="reload-bookings"
+                                type="button"
+                                class="btn btn-secondary">
+                            Tải lại danh sách
+                        </button>
+                        <a href="/pages/showtimes.html"
+                           class="btn btn-primary">
+                            Đặt vé mới
+                        </a>
+                    </div>
+                </div>
+
+                <div id="bookings-empty"
+                     class="card bookings-empty-card"
+                     hidden>
+                    <h2>Bạn chưa có đơn đặt vé nào</h2>
+                    <p class="muted-text">
+                        Hãy chọn phim và suất chiếu phù hợp để bắt đầu đặt vé.
+                    </p>
+                    <div class="button-group">
+                        <a href="/pages/movies.html"
+                           class="btn btn-primary">
+                            Xem danh sách phim
+                        </a>
+                        <a href="/pages/showtimes.html"
+                           class="btn btn-outline">
+                            Xem suất chiếu
+                        </a>
+                    </div>
+                </div>
+
+                <div id="bookings-list"
+                     class="booking-list">
+                </div>
+
             </section>
 
         </div>
@@ -44,7 +101,7 @@
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/placeholder.js">
+            src="/js/pages/bookings.js">
     </script>
 
 </body>
