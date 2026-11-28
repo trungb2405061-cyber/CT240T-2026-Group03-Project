@@ -1,52 +1,96 @@
 ﻿<!DOCTYPE html>
 <html lang="vi">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Chọn ghế và đặt vé | Cinema Booking</title>
-
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/seats.css">
 </head>
 
 <body>
-
     <header id="app-header"></header>
-
     <main class="main-content">
         <div class="container">
-
             <section class="page-heading">
                 <h1>Chọn ghế và đặt vé</h1>
-            </section>
-
-            <div id="page-status" hidden></div>
-
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
-
                 <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
+                    Chọn những ghế còn trống cho suất chiếu.
                 </p>
-
-                <a href="/pages/movies.html"
-                   class="btn btn-secondary">
-                    Về danh sách phim
-                </a>
             </section>
-
+            <div id="page-status" hidden></div>
+            <section class="card seat-showtime-info">
+                <h2 id="seat-movie-name">Thông tin phim</h2>
+                <p>
+                    Mã suất chiếu:
+                    <strong id="seat-showtime-id"></strong>
+                </p>
+                <p>
+                    Phòng chiếu:
+                    <strong id="seat-room-name"></strong>
+                </p>
+                <p>
+                    Thời gian:
+                    <strong id="seat-showtime-time"></strong>
+                </p>
+            </section>
+            <section class="card">
+                <h2>Sơ đồ ghế</h2>
+                <div class="seat-legend">
+                    <span>
+                        <i class="legend-box legend-available"></i>
+                        Ghế trống
+                    </span>
+                    <span>
+                        <i class="legend-box legend-selected"></i>
+                        Đang chọn
+                    </span>
+                    <span>
+                        <i class="legend-box legend-booked"></i>
+                        Đã đặt
+                    </span>
+                </div>
+                <div id="seat-grid-container"></div>
+                <div class="button-group">
+                    <button
+                        id="reload-seats"
+                        type="button"
+                        class="btn btn-secondary">
+                        Tải lại sơ đồ ghế
+                    </button>
+                </div>
+            </section>
+            <section class="card">
+                <h2>Thông tin ghế đang chọn</h2>
+                <div id="selected-seat-list" class="selected-seat-list">
+                </div>
+                <p class="seat-total">
+                    Tổng tiền dự kiến:
+                    <strong id="estimated-total">0 ₫</strong>
+                </p>
+                <p class="muted-text">
+                    Giá tiền hiển thị chỉ là giá dự kiến.
+                    Giá chính thức do backend tính khi đặt vé.
+                </p>
+                <button
+                    id="confirm-booking"
+                    type="button"
+                    class="btn btn-primary"
+                    disabled>
+                    Xác nhận đặt vé
+                </button>
+            </section>
+            <section id="booking-result"  class="card booking-result" hidden> </section>
+            <div class="button-group">
+                <a href="/pages/showtimes.html" class="btn btn-secondary">
+                    Quay lại danh sách suất chiếu
+                </a>
+            </div>
         </div>
     </main>
 
     <footer id="app-footer"></footer>
-
-    <script type="module"
-            src="/js/pages/placeholder.js">
-    </script>
+    <script type="module" src="/js/pages/seats.js"></script>
 
 </body>
-
 </html>

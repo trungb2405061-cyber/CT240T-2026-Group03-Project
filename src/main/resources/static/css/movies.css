@@ -1,0 +1,214 @@
+
+/* ========================================
+   DANH SÁCH PHIM
+   ======================================== */
+.movie-search-card {
+    margin-bottom: 28px;
+}
+
+.movie-search-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) auto auto;
+    gap: 10px;
+}
+
+.movie-result-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+
+    margin-bottom: 16px;
+}
+
+.movie-result-heading h2 {
+    margin: 0;
+}
+
+.movie-result-heading p {
+    margin: 0;
+}
+
+.movie-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.movie-card {
+    display: flex;
+    flex-direction: column;
+
+    padding: 0;
+    overflow: hidden;
+
+    margin-bottom: 0;
+}
+
+.movie-poster-placeholder {
+    min-height: 180px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+
+    font-size: 3rem;
+}
+
+.movie-poster-placeholder span {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.movie-card-content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    flex: 1;
+    padding: 18px;
+}
+
+.movie-card-title {
+    font-size: 1.15rem;
+    margin-bottom: 12px;
+}
+
+.movie-card-info {
+    margin-bottom: 7px;
+    font-size: 0.92rem;
+}
+
+.movie-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    margin: 10px 0;
+}
+
+.movie-tag {
+    display: inline-block;
+    padding: 4px 9px;
+
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+
+    border-radius: 20px;
+    font-size: 0.8rem;
+}
+
+.movie-rating {
+    margin-top: auto;
+    margin-bottom: 14px;
+
+    color: var(--color-warning);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.movie-card .btn {
+    width: 100%;
+}
+
+/* ========================================
+   CHI TIẾT PHIM
+   ======================================== */
+
+.movie-detail-card {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.movie-detail-poster {
+    min-height: 280px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+
+    border-radius: var(--radius-md);
+    font-size: 4rem;
+}
+
+.movie-detail-content h1 {
+    margin-bottom: 14px;
+    font-size: 1.8rem;
+}
+
+.movie-detail-description {
+    white-space: pre-wrap;
+    line-height: 1.8;
+}
+
+.movie-detail-list {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 10px;
+}
+
+.movie-detail-list dt {
+    font-weight: 600;
+    color: var(--color-dark);
+}
+
+.movie-detail-list dd {
+    margin: 0;
+}
+
+.movie-review-placeholder {
+    padding: 18px;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-muted);
+}
+
+/* ========================================
+   RESPONSIVE
+   ======================================== */
+
+@media (max-width: 900px) {
+
+    .movie-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+
+    .movie-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .movie-search-row {
+        grid-template-columns: 1fr;
+    }
+
+    .movie-detail-card {
+        grid-template-columns: 1fr;
+    }
+
+    .movie-detail-poster {
+        min-height: 180px;
+    }
+
+    .movie-detail-list {
+        grid-template-columns: 1fr;
+        gap: 4px;
+    }
+
+    .movie-detail-list dd {
+        margin-bottom: 10px;
+    }
+}

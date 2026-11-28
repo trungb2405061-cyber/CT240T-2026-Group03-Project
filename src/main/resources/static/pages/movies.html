@@ -3,88 +3,68 @@
 
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Danh sách phim | Cinema Booking</title>
-
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/movies.css">
 </head>
 
 <body>
-
     <header id="app-header"></header>
-
     <main class="main-content">
-
         <div class="container">
-
             <section class="page-heading">
-
                 <h1>Danh sách phim</h1>
-
                 <p class="muted-text">
                     Khám phá các bộ phim đang kinh doanh.
                 </p>
-
             </section>
-
             <div id="page-status" hidden></div>
+            <section class="card movie-search-card">
+                <form id="movie-search-form">
+                    <label for="movie-keyword" class="form-label">
+                        Tìm kiếm phim
+                    </label>
+                    <div class="movie-search-row">
+                        <input
+                            type="search"
+                            id="movie-keyword"
+                            class="form-control"
+                            placeholder="Nhập tên phim..."
+                            autocomplete="off">
+                        <button
+                            type="submit"
+                            class="btn btn-primary">
+                            Tìm kiếm
+                        </button>
 
-            <section class="card">
-
-                <h2>Trang đang được phát triển</h2>
-
-                <p class="muted-text">
-                    Thành viên 2 sẽ xây dựng giao diện
-                    danh sách và tìm kiếm phim tại đây.
-                </p>
-
+                        <button
+                            type="button"
+                            id="clear-search"
+                            class="btn btn-secondary">
+                            Xóa tìm kiếm
+                        </button>
+                    </div>
+                </form>
             </section>
 
-            <!-- Khu vực kiểm tra kết nối backend.
-                Xóa khi giao diện danh sách phim thật đã được hoàn thành. -->
-            <section class="card">
-
-                <h2>Kiểm tra kết nối backend</h2>
-
-                <p class="muted-text">
-                    Kiểm tra nền tảng Spring Boot REST API.
-                </p>
-
-                <div class="button-group">
-
-                    <button
-                        id="check-public-api"
-                        class="btn btn-primary"
-                        type="button">
-                        Kiểm tra API công khai
-                    </button>
-
-                    <button
-                        id="check-protected-api"
-                        class="btn btn-secondary"
-                        type="button">
-                        Kiểm tra API bảo vệ
-                    </button>
-
+            <section class="page-section">
+                <div class="movie-result-heading">
+                    <h2>Phim đang kinh doanh</h2>
+                    <p id="movie-result-count"
+                       class="muted-text">
+                    </p>
                 </div>
 
-                <div id="api-check-status" hidden></div>
-
+                <div
+                    id="movie-grid"
+                    class="movie-grid"
+                    aria-live="polite">
+                </div>
             </section>
-
         </div>
-
     </main>
-
     <footer id="app-footer"></footer>
-
-    <script type="module"
-            src="/js/pages/placeholder.js">
-    </script>
-
+    <script type="module" src="/js/pages/movies.js"></script>
 </body>
-
 </html>

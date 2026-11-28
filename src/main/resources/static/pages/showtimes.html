@@ -3,50 +3,47 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
+    <meta name="viewport"content="width=device-width, initial-scale=1">
     <title>Danh sách suất chiếu | Cinema Booking</title>
-
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/showtimes.css">
 </head>
 
 <body>
-
     <header id="app-header"></header>
-
     <main class="main-content">
         <div class="container">
-
             <section class="page-heading">
                 <h1>Danh sách suất chiếu</h1>
-            </section>
-
-            <div id="page-status" hidden></div>
-
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
-
                 <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
+                    Chọn suất chiếu phù hợp để xem sơ đồ ghế.
                 </p>
-
-                <a href="/pages/movies.html"
-                   class="btn btn-secondary">
-                    Về danh sách phim
-                </a>
             </section>
-
+            <div id="page-status" hidden></div>
+            <section class="card">
+                <div class="showtime-filter">
+                    <label for="sort-showtimes" class="form-label">
+                        Sắp xếp suất chiếu
+                    </label>
+                    <select id="sort-showtimes" class="form-control">
+                        <option value="time">
+                            Theo thời gian
+                        </option>
+                        <option value="price">
+                            Theo giá vé
+                        </option>
+                    </select>
+                </div>
+            </section>
+            <section class="page-section">
+                <div id="showtime-grid" class="showtime-grid" aria-live="polite">
+                </div>
+            </section>
         </div>
     </main>
 
     <footer id="app-footer"></footer>
-
-    <script type="module"
-            src="/js/pages/placeholder.js">
+    <script type="module" src="/js/pages/showtimes.js">
     </script>
-
 </body>
-
 </html>
