@@ -9,9 +9,10 @@
     <title>Chi tiết đơn đặt vé | Cinema Booking</title>
 
     <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/bookings.css">
 </head>
 
-<body>
+<body data-auth-required>
 
     <header id="app-header"></header>
 
@@ -20,22 +21,146 @@
 
             <section class="page-heading">
                 <h1>Chi tiết đơn đặt vé</h1>
+                <p class="muted-text">
+                    Kiểm tra thông tin hóa đơn, danh sách vé và hủy đơn khi đủ điều kiện.
+                </p>
             </section>
 
             <div id="page-status" hidden></div>
 
-            <section class="card">
-                <h2>Trang đang được phát triển</h2>
-
-                <p class="muted-text">
-                    Chức năng này sẽ được hoàn thiện
-                    trong Công việc IV.
-                </p>
-
-                <a href="/pages/movies.html"
-                   class="btn btn-secondary">
-                    Về danh sách phim
+            <div id="detail-fallback-actions"
+                 class="button-group"
+                 hidden>
+                <button id="retry-booking-detail"
+                        type="button"
+                        class="btn btn-secondary"
+                        hidden>
+                    Thử tải lại
+                </button>
+                <a href="/pages/bookings.html"
+                   class="btn btn-outline">
+                    Quay lại lịch sử đặt vé
                 </a>
+            </div>
+
+            <!--
+                Nội dung riêng tư chỉ hiển thị sau khi requireAuth(['KHACH_HANG'])
+                và GET /api/bookings/{maDon} trả về thành công với phiên hiện tại.
+            -->
+            <section id="booking-detail-content"
+                     class="booking-detail-layout"
+                     data-private
+                     hidden>
+
+                <!-- THÔNG TIN TỔNG QUAN ĐƠN ĐẶT VÉ -->
+                <article class="card booking-detail-card">
+
+                    <div class="booking-detail-header">
+                        <div class="booking-code-group">
+                            <span class="booking-code-label">Mã đơn đặt vé</span>
+                            <h2 id="detail-ma-don"></h2>
+                        </div>
+                        <div id="detail-status-badge"></div>
+                    </div>
+
+                    <dl class="booking-detail-meta">
+                        <dt>Mã suất chiếu</dt>
+                        <dd id="detail-ma-suat-chieu"></dd>
+
+                        <dt>Ngày tạo đơn</dt>
+                        <dd id="detail-ngay-tao"></dd>
+
+                        <dt>Trạng thái đơn</dt>
+                        <dd id="detail-trang-thai-text"></dd>
+
+                        <dt>Số lượng vé</dt>
+                        <dd id="detail-so-luong-ve"></dd>
+
+                        <dt>Tổng tiền</dt>
+                        <dd id="detail-tong-tien"
+                            class="booking-detail-total">
+                        </dd>
+                    </dl>
+
+                    <p id="detail-status-note"
+                       class="booking-detail-note"
+                       hidden>
+                    </p>
+
+                    <div class="button-group">
+                        <button id="open-cancel-confirm"
+                                type="button"
+                                class="btn btn-danger"
+                                hidden>
+                            Hủy đơn đặt vé
+                        </button>
+
+                        <button id="reload-booking-detail"
+                                type="button"
+                                class="btn btn-secondary">
+                            Tải lại đơn
+                        </button>
+
+                        <a id="view-showtime-seats-link"
+                           href="/pages/showtimes.html"
+                           class="btn btn-outline">
+                            Xem sơ đồ ghế suất chiếu
+                        </a>
+
+                        <a href="/pages/bookings.html"
+                           class="btn btn-outline">
+                            Quay lại lịch sử đặt vé
+                        </a>
+                    </div>
+
+                    <!-- Hộp thoại xác nhận trước khi gửi POST /api/bookings/{maDon}/cancel -->
+                    <div id="cancel-confirm-panel"
+                         class="cancel-confirm-box"
+                         role="alertdialog"
+                         aria-labelledby="cancel-confirm-title"
+                         hidden>
+                        <h3 id="cancel-confirm-title">Xác nhận hủy đơn đặt vé</h3>
+                        <p>
+                            Bạn có chắc chắn muốn hủy toàn bộ đơn đặt vé này không?
+                            Tất cả vé trong đơn sẽ chuyển sang trạng thái đã hủy
+                            và các ghế sẽ được giải phóng.
+                        </p>
+                        <div class="button-group">
+                            <button id="confirm-cancel-booking"
+                                    type="button"
+                                    class="btn btn-danger">
+                                Xác nhận hủy đơn
+                            </button>
+                            <button id="dismiss-cancel-confirm"
+                                    type="button"
+                                    class="btn btn-secondary">
+                                Không, giữ lại đơn
+                            </button>
+                        </div>
+                    </div>
+
+                </article>
+
+                <!-- DANH SÁCH VÉ THUỘC ĐƠN -->
+                <article class="card booking-detail-card">
+                    <h2>Danh sách vé trong đơn</h2>
+
+                    <div class="ticket-table-wrapper">
+                        <table class="ticket-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Mã vé</th>
+                                    <th scope="col">Mã ghế</th>
+                                    <th scope="col">Giá vé</th>
+                                    <th scope="col">Trạng thái vé</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detail-tickets-body"></tbody>
+                        </table>
+                    </div>
+                </article>
+
             </section>
 
         </div>
@@ -44,7 +169,7 @@
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/placeholder.js">
+            src="/js/pages/booking-detail.js">
     </script>
 
 </body>
