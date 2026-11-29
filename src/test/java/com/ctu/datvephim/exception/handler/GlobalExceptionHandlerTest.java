@@ -13,14 +13,19 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.test.web.servlet.MockMvc;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ctu.datvephim.exception.AdminOperationNotAllowedException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
+import com.ctu.datvephim.exception.ReviewNotAllowedException;
+import com.ctu.datvephim.exception.ScheduleConflictException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.exception.AuthenticationException;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
@@ -102,6 +107,31 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/booking-not-allowed")
 		public String bookingNotAllowed() throws BookingNotAllowedException {
 		    throw new BookingNotAllowedException("Suất chiếu đã bắt đầu");
+		}
+
+		@GetMapping("/unauthenticated-in-controller")
+		public String unauthenticatedInController() {
+		    throw new AuthenticationCredentialsNotFoundException("Chưa có phiên hợp lệ");
+		}
+
+		@GetMapping("/access-denied-in-controller")
+		public String accessDeniedInController() {
+		    throw new AccessDeniedException("Chỉ dành cho vai trò phù hợp");
+		}
+
+		@GetMapping("/schedule-conflict")
+		public String scheduleConflict() throws ScheduleConflictException {
+		    throw new ScheduleConflictException("Phòng chiếu đã có suất chiếu trùng thời gian.");
+		}
+
+		@GetMapping("/admin-not-allowed")
+		public String adminNotAllowed() {
+		    throw new AdminOperationNotAllowedException("Không thể ngừng kinh doanh phim vì còn suất chiếu.");
+		}
+
+		@GetMapping("/review-not-allowed")
+		public String reviewNotAllowed() throws ReviewNotAllowedException {
+		    throw new ReviewNotAllowedException("Khách hàng chưa đủ điều kiện đánh giá phim này.");
 		}
 
     }
@@ -229,5 +259,58 @@ class GlobalExceptionHandlerTest {
 	    mockMvc.perform(get("/api/test-errors/seat-unavailable").param("debug", "true"))
 	    .andExpect(status().isConflict())
 	    .andExpect(jsonPath("$.path").value("/api/test-errors/seat-unavailable"));
+	}
+
+	@Test
+	@DisplayName("D19 (BE-05): Ngoại lệ xác thực Spring Security trong Controller trả HTTP 401 UNAUTHENTICATED")
+	void d19_springSecurityAuthenticationInController() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/unauthenticated-in-controller"))
+	    .andExpect(status().isUnauthorized())
+	    .andExpect(jsonPath("$.status").value(401))
+	    .andExpect(jsonPath("$.error").value("UNAUTHENTICATED"))
+	    .andExpect(jsonPath("$.message").value("Vui lòng đăng nhập để tiếp tục"))
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/unauthenticated-in-controller"));
+	}
+
+	@Test
+	@DisplayName("D20 (BE-05): AccessDeniedException trong Controller trả HTTP 403 FORBIDDEN")
+	void d20_accessDeniedInController() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/access-denied-in-controller"))
+	    .andExpect(status().isForbidden())
+	    .andExpect(jsonPath("$.status").value(403))
+	    .andExpect(jsonPath("$.error").value("FORBIDDEN"))
+	    .andExpect(jsonPath("$.message").value("Bạn không có quyền truy cập tài nguyên này"))
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/access-denied-in-controller"));
+	}
+
+	@Test
+	@DisplayName("D21 (BE-05): ScheduleConflictException trả HTTP 409 SCHEDULE_CONFLICT")
+	void d21_scheduleConflict() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/schedule-conflict"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"))
+	    .andExpect(jsonPath("$.message").value("Phòng chiếu đã có suất chiếu trùng thời gian."))
+	    .andExpect(jsonPath("$.path").value("/api/test-errors/schedule-conflict"));
+	}
+
+	@Test
+	@DisplayName("AdminOperationNotAllowedException trả HTTP 409 ADMIN_OPERATION_NOT_ALLOWED")
+	void adminOperationNotAllowed() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/admin-not-allowed"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("ADMIN_OPERATION_NOT_ALLOWED"))
+	    .andExpect(jsonPath("$.message").value("Không thể ngừng kinh doanh phim vì còn suất chiếu."));
+	}
+
+	@Test
+	@DisplayName("ReviewNotAllowedException (kế thừa BookingNotAllowedException) trả HTTP 409 REVIEW_NOT_ALLOWED")
+	void reviewNotAllowed() throws Exception {
+	    mockMvc.perform(get("/api/test-errors/review-not-allowed"))
+	    .andExpect(status().isConflict())
+	    .andExpect(jsonPath("$.status").value(409))
+	    .andExpect(jsonPath("$.error").value("REVIEW_NOT_ALLOWED"))
+	    .andExpect(jsonPath("$.message").value("Khách hàng chưa đủ điều kiện đánh giá phim này."));
 	}
 }
