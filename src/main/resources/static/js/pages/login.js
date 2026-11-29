@@ -164,10 +164,15 @@ function initPage() {
 
     initLayout()
 
-    if (getSession()) {
+    const existingSession = getSession()
+
+    if (existingSession) {
 
         window.location.replace(
-            '/pages/profile.html'
+            getLoginDestination(
+                existingSession.vaiTro,
+                returnTo
+            )
         )
 
         return

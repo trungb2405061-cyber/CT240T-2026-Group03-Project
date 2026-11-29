@@ -38,6 +38,16 @@ const allowedPages = new Map([
     ['/pages/profile.html', []],
 
     ['/pages/change-password.html', []],
+
+    ['/pages/admin/index.html', []],
+
+    ['/pages/admin/movies.html', []],
+
+    ['/pages/admin/rooms.html', []],
+
+    ['/pages/admin/seats.html', ['maPhong']],
+
+    ['/pages/admin/showtimes.html', []],
 ])
 
 
@@ -161,7 +171,7 @@ export function redirectToLogin(
 
 
 /**
- * Xác định trang đích sau khi đăng nhập.
+ * Xác định trang đích sau khi đăng nhập dựa theo vai trò và returnTo hợp lệ.
  */
 export function getLoginDestination(
     role,
@@ -171,25 +181,42 @@ export function getLoginDestination(
     const safeReturnTo =
         getSafeReturnTo(returnTo)
 
-    // Trong Công việc IV, quản lý chủ yếu
-    // sử dụng hồ sơ và đổi mật khẩu.
+    const returnPathname = safeReturnTo
+        ? new URL(safeReturnTo, window.location.origin).pathname
+        : null
+
     if (role === 'QUAN_LY') {
 
+        const managerDisallowedPaths = [
+            '/pages/bookings.html',
+            '/pages/booking-detail.html',
+            '/pages/seats.html',
+        ]
+
         if (
-            safeReturnTo === '/pages/profile.html' ||
-            safeReturnTo === '/pages/change-password.html'
+            safeReturnTo &&
+            returnPathname &&
+            !managerDisallowedPaths.includes(returnPathname)
         ) {
 
             return safeReturnTo
         }
 
-        return '/pages/profile.html'
+        return '/pages/admin/index.html'
     }
 
     if (role === 'KHACH_HANG') {
 
-        return safeReturnTo ||
-            '/pages/movies.html'
+        if (
+            safeReturnTo &&
+            returnPathname &&
+            !returnPathname.startsWith('/pages/admin/')
+        ) {
+
+            return safeReturnTo
+        }
+
+        return '/pages/movies.html'
     }
 
     return '/pages/movies.html'

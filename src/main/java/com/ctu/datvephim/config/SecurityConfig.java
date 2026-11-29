@@ -123,6 +123,28 @@ public class SecurityConfig {
             	            "/api/bookings",
             	            "/api/bookings/**"
             	    ).hasRole("KHACH_HANG")
+            	    // API đánh giá phim - Bước V
+            	    .requestMatchers(
+            	            HttpMethod.GET,
+            	            "/api/movies/*/reviews"
+            	    ).permitAll()
+            	    .requestMatchers(
+            	            HttpMethod.POST,
+            	            "/api/movies/*/reviews"
+            	    ).hasRole("KHACH_HANG")
+            	    .requestMatchers(
+            	            HttpMethod.PUT,
+            	            "/api/reviews/*"
+            	    ).hasRole("KHACH_HANG")
+            	    .requestMatchers(
+            	            HttpMethod.DELETE,
+            	            "/api/reviews/*"
+            	    ).hasRole("KHACH_HANG")
+            	    // API quản trị chỉ dành cho QUAN_LY - Bước V
+            	    .requestMatchers(
+            	            "/api/admin",
+            	            "/api/admin/**"
+            	    ).hasRole("QUAN_LY")
             	    // Mặc định các endpoint khác yêu cầu xác thực
             	    .anyRequest().authenticated()
             	)

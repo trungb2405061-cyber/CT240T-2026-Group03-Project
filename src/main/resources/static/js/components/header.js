@@ -30,6 +30,14 @@ function createLink(label, href, className) {
             '/pages/bookings.html',
             '/pages/booking-detail.html',
         ],
+
+        '/pages/admin/index.html': [
+            '/pages/admin/index.html',
+            '/pages/admin/movies.html',
+            '/pages/admin/rooms.html',
+            '/pages/admin/seats.html',
+            '/pages/admin/showtimes.html',
+        ],
     }
 
     const activePages = relatedPages[href] || [href]
@@ -119,13 +127,25 @@ export function renderHeader({
         )
     )
 
-    // Chỉ tài khoản khách hàng có menu Vé của tôi.
+    // Chỉ tài khoản khách hàng có menu Lịch sử đặt vé.
     if (session?.vaiTro === 'KHACH_HANG') {
 
         nav.append(
             createLink(
                 'Lịch sử đặt vé',
                 '/pages/bookings.html',
+                'nav-link'
+            )
+        )
+    }
+
+    // Chỉ tài khoản quản lý có menu khu vực Quản lý.
+    if (session?.vaiTro === 'QUAN_LY') {
+
+        nav.append(
+            createLink(
+                'Quản lý',
+                '/pages/admin/index.html',
                 'nav-link'
             )
         )
