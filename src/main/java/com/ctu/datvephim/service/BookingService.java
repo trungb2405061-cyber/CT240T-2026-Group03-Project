@@ -2,6 +2,7 @@ package com.ctu.datvephim.service;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.concurrent.SeatLockManager;
 import java.util.logging.Logger;
 import java.util.logging.Level;
@@ -64,6 +65,7 @@ public class BookingService {
     private final IGenericRepository<VeXemPhim, String> veRepository;
     private final IGenericRepository<SuatChieu, String> suatChieuRepository;
     private final BookingEventPublisher eventPublisher;
+    private final BookingOperationCoordinator coordinator;
     
 
     /**
@@ -89,10 +91,30 @@ public class BookingService {
 	        IGenericRepository<VeXemPhim, String> veRepository,
 	        IGenericRepository<SuatChieu, String> suatChieuRepository,
 	        BookingEventPublisher eventPublisher) {
+	    this(hoaDonRepository, veRepository, suatChieuRepository, eventPublisher, new BookingOperationCoordinator());
+	}
+
+	/**
+	 * Khởi tạo BookingService với thành phần điều phối xử lý đồng thời dùng chung.
+	 *
+	 * @param hoaDonRepository Repository quản lý hóa đơn
+	 * @param veRepository Repository quản lý vé xem phim
+	 * @param suatChieuRepository Repository quản lý suất chiếu
+	 * @param eventPublisher Publisher dùng để phát sự kiện đặt và hủy vé
+	 * @param coordinator thành phần điều phối khóa đọc/ghi dùng chung
+	 * @throws NullPointerException nếu một trong các tham số là null
+	 */
+	public BookingService(
+	        IGenericRepository<HoaDon, String> hoaDonRepository,
+	        IGenericRepository<VeXemPhim, String> veRepository,
+	        IGenericRepository<SuatChieu, String> suatChieuRepository,
+	        BookingEventPublisher eventPublisher,
+	        BookingOperationCoordinator coordinator) {
 	    this.hoaDonRepository = Objects.requireNonNull(hoaDonRepository,"Repository đơn đặt vé không được null!");
 	    this.veRepository = Objects.requireNonNull(veRepository,"Repository vé không được null!");
 	    this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository,"Repository suất chiếu không được null!");
 	    this.eventPublisher = Objects.requireNonNull(eventPublisher,"BookingEventPublisher không được null!");
+	    this.coordinator = Objects.requireNonNull(coordinator,"BookingOperationCoordinator không được null!");
 	}
 
 
@@ -199,108 +221,102 @@ public class BookingService {
 	    String maSuatHopLe =
 	            ValidationUtils.kiemTraChuoiBatBuoc(
 	                    maSuatChieu, "Mã suất chiếu");
-	
-	    // 4. Tìm suất chiếu
-	    SuatChieu suatChieu =
-	            suatChieuRepository.findById(maSuatHopLe).orElseThrow(() ->
-	                            new EntityNotFoundException("Không tìm thấy suất chiếu: "+ maSuatHopLe));
-	
-	    // 5. Kiểm tra điều kiện đặt vé
-	    kiemTraDieuKienDatVe(suatChieu);
-	
-	    // 6. Chuẩn hóa và kiểm tra mã ghế trùng
-	    Set<String> maGheDaChon = new HashSet<>();
-	    List<String> danhSachMaHopLe = new ArrayList<>();
-	
-	    for (String maGhe : danhSachMaGhe) {
-	
-	        String maGheHopLe =ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
-	
-	        if (!maGheDaChon.add(maGheHopLe)) {
-	            throw new IllegalArgumentException( "Ghế bị chọn trùng: " + maGheHopLe);
-	        }
-	
-	        danhSachMaHopLe.add(maGheHopLe);
-	    }
-	
-	    // 7. Sắp xếp mã ghế để tránh deadlock
-	    Collections.sort(danhSachMaHopLe);
-	
-	    // 8. Lấy các đối tượng khóa theo thứ tự đã sắp xếp
-	    List<ReentrantLock> danhSachKhoa = new ArrayList<>();
-	    for (String maGhe : danhSachMaHopLe) {
-	        ReentrantLock khoa =SeatLockManager.layKhoa( maSuatHopLe, maGhe);
-	        danhSachKhoa.add(khoa);
-	    }
-	
-	    // 9. Theo dõi các khóa đã chiếm
-	    List<ReentrantLock> khoaDaGiu = new ArrayList<>();
+
 	    HoaDon hoaDon;
-	    try {
-	        // 10. Chiếm tất cả khóa theo thứ tự cố định
-	        for (ReentrantLock khoa : danhSachKhoa) {
-	            khoa.lock();
-	            khoaDaGiu.add(khoa);
-	        }
-	        // 11. Kiểm tra lại điều kiện khi đã có khóa
+	    // Thứ tự khóa: BookingOperationCoordinator (Read Lock) -> SeatLockManager (đã sắp xếp)
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+	        // 4. Tìm suất chiếu
+	        SuatChieu suatChieu =
+	                suatChieuRepository.findById(maSuatHopLe).orElseThrow(() ->
+	                                new EntityNotFoundException("Không tìm thấy suất chiếu: " + maSuatHopLe));
+
+	        // 5. Kiểm tra điều kiện đặt vé
 	        kiemTraDieuKienDatVe(suatChieu);
-	        PhongChieu phongChieu = suatChieu.getPhongChieu();
-	        LocalDateTime thoiDiemDat = LocalDateTime.now();
-	        // 12. Kiểm tra từng ghế khi đang giữ khóa
-	        List<Ghe> gheDaChon = new ArrayList<>();
+
+	        // 6. Chuẩn hóa, kiểm tra mã ghế trùng và sắp xếp để tránh deadlock
+	        Set<String> maGheDaChon = new HashSet<>();
+	        List<String> danhSachMaHopLe = new ArrayList<>();
+
+	        for (String maGhe : danhSachMaGhe) {
+	            String maGheHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maGhe, "Mã ghế");
+	            if (!maGheDaChon.add(maGheHopLe)) {
+	                throw new IllegalArgumentException("Ghế bị chọn trùng: " + maGheHopLe);
+	            }
+	            danhSachMaHopLe.add(maGheHopLe);
+	        }
+	        Collections.sort(danhSachMaHopLe);
+
+	        // 7. Lấy các đối tượng khóa ghế theo thứ tự đã sắp xếp
+	        List<ReentrantLock> danhSachKhoa = new ArrayList<>();
 	        for (String maGhe : danhSachMaHopLe) {
-	            Ghe ghe = timGheTrongPhong(
-	                    suatChieu, maGhe);
-	            if (ghe == null) {
-	                throw new EntityNotFoundException("Không tìm thấy ghế trong phòng chiếu: " + maGhe);
-	            }
-	            if (!phongChieu.equals(ghe.getPhongChieu())) {
-	                throw new BookingNotAllowedException("Ghế không thuộc phòng của suất chiếu!");
-	            }
-	            // Quan trọng: kiểm tra ghế sau khi chiếm khóa
-	            if (!gheConTrong(suatChieu, maGhe)) {
-	            	throw new SeatUnavailableException( "Ghế đã được đặt: " + maGhe);
-	            }
-	            gheDaChon.add(ghe);
+	            ReentrantLock khoa = SeatLockManager.layKhoa(maSuatHopLe, maGhe);
+	            danhSachKhoa.add(khoa);
 	        }
-	        // 13. Tạo hóa đơn trong bộ nhớ
-	        hoaDon = new HoaDon( UUID.randomUUID().toString(),thoiDiemDat,khachHang,TrangThaiHoaDon.CHUA_THANH_TOAN);
-	        // 14. Tạo các vé trong bộ nhớ
-	        List<VeXemPhim> veMoi = new ArrayList<>();
-	        for (Ghe ghe : gheDaChon) {
-	            BigDecimal giaVe =suatChieu.getGiaVe().add(ghe.getPhuPhi());
-	            VeXemPhim ve = new VeXemPhim(UUID.randomUUID().toString(),suatChieu,ghe,thoiDiemDat,khachHang,giaVe);
-	            hoaDon.themVe(ve);
-	            veMoi.add(ve);
-	        }
-	        // 15. Lưu dữ liệu khi vẫn đang giữ khóa
-	        List<String> maVeDaLuu = new ArrayList<>();
+
+	        // 8. Theo dõi các khóa ghế đã chiếm
+	        List<ReentrantLock> khoaDaGiu = new ArrayList<>();
 	        try {
-	            for (VeXemPhim ve : veMoi) {
-	                veRepository.save(ve.getMaVe(), ve);
-	                maVeDaLuu.add(ve.getMaVe());
+	            // 9. Chiếm tất cả khóa ghế theo thứ tự cố định
+	            for (ReentrantLock khoa : danhSachKhoa) {
+	                khoa.lock();
+	                khoaDaGiu.add(khoa);
 	            }
-	            hoaDonRepository.save(
-	                    hoaDon.getMaHoaDon(), hoaDon);
-	        } catch (DuplicateKeyException e) {
-	            xoaCacVeDaLuu(maVeDaLuu);
-	            throw e;
-	
-	        } catch (RuntimeException e) {
-	            xoaCacVeDaLuu(maVeDaLuu);
-	            throw e;
-	        }
-	    } finally {
-	        // 16. Giải phóng tất cả khóa đã chiếm
-	        // theo thứ tự ngược lại
-	        for (int i = khoaDaGiu.size() - 1; i >= 0; i--) {
-	            khoaDaGiu.get(i).unlock();
+	            // 10. Kiểm tra lại điều kiện khi đã có khóa
+	            kiemTraDieuKienDatVe(suatChieu);
+	            PhongChieu phongChieu = suatChieu.getPhongChieu();
+	            LocalDateTime thoiDiemDat = LocalDateTime.now();
+	            // 11. Kiểm tra từng ghế khi đang giữ khóa
+	            List<Ghe> gheDaChon = new ArrayList<>();
+	            for (String maGhe : danhSachMaHopLe) {
+	                Ghe ghe = timGheTrongPhong(suatChieu, maGhe);
+	                if (ghe == null) {
+	                    throw new EntityNotFoundException("Không tìm thấy ghế trong phòng chiếu: " + maGhe);
+	                }
+	                if (!phongChieu.equals(ghe.getPhongChieu())) {
+	                    throw new BookingNotAllowedException("Ghế không thuộc phòng của suất chiếu!");
+	                }
+	                // Quan trọng: kiểm tra ghế sau khi chiếm khóa
+	                if (!gheConTrong(suatChieu, maGhe)) {
+	                    throw new SeatUnavailableException("Ghế đã được đặt: " + maGhe);
+	                }
+	                gheDaChon.add(ghe);
+	            }
+	            // 12. Tạo hóa đơn trong bộ nhớ
+	            hoaDon = new HoaDon(UUID.randomUUID().toString(), thoiDiemDat, khachHang, TrangThaiHoaDon.CHUA_THANH_TOAN);
+	            // 13. Tạo các vé trong bộ nhớ
+	            List<VeXemPhim> veMoi = new ArrayList<>();
+	            for (Ghe ghe : gheDaChon) {
+	                BigDecimal giaVe = suatChieu.getGiaVe().add(ghe.getPhuPhi());
+	                VeXemPhim ve = new VeXemPhim(UUID.randomUUID().toString(), suatChieu, ghe, thoiDiemDat, khachHang, giaVe);
+	                hoaDon.themVe(ve);
+	                veMoi.add(ve);
+	            }
+	            // 14. Lưu dữ liệu khi vẫn đang giữ khóa
+	            List<String> maVeDaLuu = new ArrayList<>();
+	            try {
+	                for (VeXemPhim ve : veMoi) {
+	                    veRepository.save(ve.getMaVe(), ve);
+	                    maVeDaLuu.add(ve.getMaVe());
+	                }
+	                hoaDonRepository.save(hoaDon.getMaHoaDon(), hoaDon);
+	            } catch (DuplicateKeyException e) {
+	                xoaCacVeDaLuu(maVeDaLuu);
+	                throw e;
+	            } catch (RuntimeException e) {
+	                xoaCacVeDaLuu(maVeDaLuu);
+	                throw e;
+	            }
+	        } finally {
+	            // 15. Giải phóng tất cả khóa ghế đã chiếm theo thứ tự ngược lại
+	            for (int i = khoaDaGiu.size() - 1; i >= 0; i--) {
+	                khoaDaGiu.get(i).unlock();
+	            }
 	        }
 	    }
-	
-		 // 17. Phát sự kiện sau khi đã giải phóng toàn bộ khóa ghế.
-	    	phatSuKienAnToan(NotificationType.DAT_VE_THANH_CONG, hoaDon.getMaHoaDon(), khachHang.getEmail());
-		    return hoaDon;
+
+	    // 16. Phát sự kiện sau khi đã giải phóng toàn bộ khóa phối hợp và khóa ghế.
+	    phatSuKienAnToan(NotificationType.DAT_VE_THANH_CONG, hoaDon.getMaHoaDon(), khachHang.getEmail());
+	    return hoaDon;
 	}
 
     /**
@@ -333,24 +349,26 @@ public class BookingService {
 	            ValidationUtils.kiemTraChuoiBatBuoc(
 	                    maGhe, "Mã ghế");
 	
-	    SuatChieu suatChieu =
-	            suatChieuRepository.findById(maSuatHopLe)
-	                    .orElseThrow(() ->
-	                            new EntityNotFoundException(
-	                                    "Không tìm thấy suất chiếu: "
-	                                            + maSuatHopLe));
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+	        SuatChieu suatChieu =
+	                suatChieuRepository.findById(maSuatHopLe)
+	                        .orElseThrow(() ->
+	                                new EntityNotFoundException(
+	                                        "Không tìm thấy suất chiếu: "
+	                                                + maSuatHopLe));
 	
-	    // Kiểm tra các điều kiện nghiệp vụ của suất chiếu
-	    kiemTraDieuKienDatVe(suatChieu);
+	        // Kiểm tra các điều kiện nghiệp vụ của suất chiếu
+	        kiemTraDieuKienDatVe(suatChieu);
 	
-	    // Kiểm tra ghế có tồn tại trong phòng chiếu không
-	    if (timGheTrongPhong(suatChieu, maGheHopLe) == null)
-	        throw new EntityNotFoundException(
-	                "Không tìm thấy ghế trong phòng chiếu: "
-	                        + maGheHopLe);
+	        // Kiểm tra ghế có tồn tại trong phòng chiếu không
+	        if (timGheTrongPhong(suatChieu, maGheHopLe) == null)
+	            throw new EntityNotFoundException(
+	                    "Không tìm thấy ghế trong phòng chiếu: "
+	                            + maGheHopLe);
 	
-	    // Kiểm tra ghế có còn trống không
-	    return gheConTrong(suatChieu, maGheHopLe);
+	        // Kiểm tra ghế có còn trống không
+	        return gheConTrong(suatChieu, maGheHopLe);
+	    }
 	}
 	/**
 	 * 3. Lấy danh sách các ghế còn trống của một suất chiếu.
@@ -385,33 +403,35 @@ public class BookingService {
 	            ValidationUtils.kiemTraChuoiBatBuoc(
 	                    maSuatChieu, "Mã suất chiếu");
 	
-	    // Tìm suất chiếu
-	    SuatChieu suatChieu =
-	            suatChieuRepository.findById(maSuatHopLe)
-	                    .orElseThrow(() ->
-	                            new EntityNotFoundException(
-	                                    "Không tìm thấy suất chiếu: "
-	                                            + maSuatHopLe));
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+	        // Tìm suất chiếu
+	        SuatChieu suatChieu =
+	                suatChieuRepository.findById(maSuatHopLe)
+	                        .orElseThrow(() ->
+	                                new EntityNotFoundException(
+	                                        "Không tìm thấy suất chiếu: "
+	                                                + maSuatHopLe));
 	
-	    // Kiểm tra điều kiện đặt vé bằng phương thức chung
-	    kiemTraDieuKienDatVe(suatChieu);
+	        // Kiểm tra điều kiện đặt vé bằng phương thức chung
+	        kiemTraDieuKienDatVe(suatChieu);
 	
-	    // Lấy phòng chiếu
-	    PhongChieu phongChieu = suatChieu.getPhongChieu();
+	        // Lấy phòng chiếu
+	        PhongChieu phongChieu = suatChieu.getPhongChieu();
 	
-	    // Danh sách dùng để chứa các ghế còn trống
-	    List<Ghe> danhSachGheTrong = new ArrayList<>();
+	        // Danh sách dùng để chứa các ghế còn trống
+	        List<Ghe> danhSachGheTrong = new ArrayList<>();
 	
-	    // Duyệt qua từng ghế trong phòng chiếu
-	    for (Ghe ghe : phongChieu.getDanhSachGhe()) {
+	        // Duyệt qua từng ghế trong phòng chiếu
+	        for (Ghe ghe : phongChieu.getDanhSachGhe()) {
 	
-	        if (gheConTrong(suatChieu, ghe.getMaGhe())) {
-	            danhSachGheTrong.add(ghe);
+	            if (gheConTrong(suatChieu, ghe.getMaGhe())) {
+	                danhSachGheTrong.add(ghe);
+	            }
 	        }
-	    }
 	
-	    // Trả về danh sách không cho phép chỉnh sửa
-	    return Collections.unmodifiableList(danhSachGheTrong);
+	        // Trả về danh sách không cho phép chỉnh sửa
+	        return Collections.unmodifiableList(danhSachGheTrong);
+	    }
 	}
 
 
@@ -431,11 +451,13 @@ public class BookingService {
      */
     public List<HoaDon> layLichSuDatVe(String maKhachHang) {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maKhachHang, "Mã khách hàng");
-        List<? extends HoaDon> hoaDonTimDuoc = hoaDonRepository.findAllBy(
-        		hoaDon -> hoaDon.getKhachHang() != null && maHopLe.equals(hoaDon.getKhachHang().getId()));
-        List<HoaDon> ketQua = new ArrayList<>(hoaDonTimDuoc);
-        ketQua.sort((a, b) -> b.getNgayTao().compareTo(a.getNgayTao()));
-        return Collections.unmodifiableList(ketQua);
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            List<? extends HoaDon> hoaDonTimDuoc = hoaDonRepository.findAllBy(
+                    hoaDon -> hoaDon.getKhachHang() != null && maHopLe.equals(hoaDon.getKhachHang().getId()));
+            List<HoaDon> ketQua = new ArrayList<>(hoaDonTimDuoc);
+            ketQua.sort((a, b) -> b.getNgayTao().compareTo(a.getNgayTao()));
+            return Collections.unmodifiableList(ketQua);
+        }
     }
 
     /**
@@ -455,7 +477,10 @@ public class BookingService {
      */
     public HoaDon layChiTietDon(String maDon) throws EntityNotFoundException {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDon, "Mã đơn đặt vé");
-        return hoaDonRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đơn đặt vé: " + maHopLe));
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            return hoaDonRepository.findById(maHopLe)
+                    .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đơn đặt vé: " + maHopLe));
+        }
     }
 
 
@@ -495,14 +520,16 @@ public class BookingService {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
 
         // 2. Kiểm tra và chuẩn hóa mã hóa đơn
-        String maDonHopLe =ValidationUtils.kiemTraChuoiBatBuoc(maDon, "Mã đơn đặt vé");
+        String maDonHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDon, "Mã đơn đặt vé");
 
-        // 3. Lấy khóa hóa đơn
-        ReentrantLock khoaHoaDon = layKhoaHoaDon(maDonHopLe);
+        // Thứ tự khóa: BookingOperationCoordinator (Read Lock) -> KHOA_HOA_DON -> SeatLockManager (đã sắp xếp)
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            // 3. Lấy khóa hóa đơn
+            ReentrantLock khoaHoaDon = layKhoaHoaDon(maDonHopLe);
 
-        // 4. Chiếm khóa hóa đơn
-        khoaHoaDon.lock();
-        try {
+            // 4. Chiếm khóa hóa đơn
+            khoaHoaDon.lock();
+            try {
 
             // 5. Tìm hóa đơn sau khi đã chiếm khóa
             HoaDon hoaDon = layChiTietDon(maDonHopLe);
@@ -641,7 +668,8 @@ public class BookingService {
             //23. Giải phóng khóa hóa đơn
             khoaHoaDon.unlock();
         }
-        //24. Chỉ phát sự kiện sau khi toàn bộ khóa đã được giải phóng.
+        }
+        //24. Chỉ phát sự kiện sau khi toàn bộ khóa phối hợp, khóa hóa đơn và khóa ghế đã được giải phóng.
         phatSuKienAnToan(NotificationType.HUY_VE, maDonHopLe, khachHang.getEmail());
 	}
     /**
@@ -681,7 +709,10 @@ public class BookingService {
         // 1. Kiểm tra khách hàng
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         // 2. Chuẩn hóa mã vé
-        String maVeHopLe =ValidationUtils.kiemTraChuoiBatBuoc(maVe, "Mã vé");
+        String maVeHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maVe, "Mã vé");
+        String maHoaDon;
+        // Thứ tự khóa: BookingOperationCoordinator (Read Lock) -> KHOA_HOA_DON -> SeatLockManager
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
         // 3. Tìm vé
         VeXemPhim veBanDau = veRepository.findById(maVeHopLe)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy vé: " + maVeHopLe));
@@ -696,7 +727,7 @@ public class BookingService {
         if (danhSachHoaDon.size() != 1) {
             throw new BookingNotAllowedException("Dữ liệu vé thuộc nhiều hóa đơn không hợp lệ!");
         }
-        String maHoaDon = danhSachHoaDon.get(0).getMaHoaDon();
+        maHoaDon = danhSachHoaDon.get(0).getMaHoaDon();
         // 5. Lấy khóa hóa đơn
         ReentrantLock khoaHoaDon = layKhoaHoaDon(maHoaDon);
         khoaHoaDon.lock();
@@ -772,7 +803,8 @@ public class BookingService {
             // 21. Luôn giải phóng khóa hóa đơn
             khoaHoaDon.unlock();
         }
-        // Phát sự kiện hủy vé sau khi đã giải phóng khóa.
+        }
+        // Phát sự kiện hủy vé sau khi đã giải phóng toàn bộ khóa phối hợp, khóa hóa đơn và khóa ghế.
         phatSuKienAnToan(NotificationType.HUY_VE, maHoaDon, khachHang.getEmail());
     }
     // Tìm ghế trong danh sách ghế vật lý của phòng thuộc suất chiếu.

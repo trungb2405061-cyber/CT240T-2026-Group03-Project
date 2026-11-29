@@ -1,7 +1,10 @@
 package com.ctu.datvephim.controller;
 
 import java.util.List;
+import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.dto.response.SuatChieuResponse;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ValidationException;
@@ -24,14 +28,24 @@ import com.ctu.datvephim.service.SuatChieuService;
 public class SuatChieuController {
 
     private final SuatChieuService suatChieuService;
+    private final BookingOperationCoordinator coordinator;
 
-    /**
-     * Khởi tạo SuatChieuController với SuatChieuService do Spring quản lý.
-     *
-     * @param suatChieuService dịch vụ nghiệp vụ suất chiếu
-     */
     public SuatChieuController(SuatChieuService suatChieuService) {
-        this.suatChieuService = suatChieuService;
+        this(suatChieuService, new BookingOperationCoordinator());
+    }
+
+    public SuatChieuController(
+            SuatChieuService suatChieuService,
+            BookingOperationCoordinator coordinator) {
+        this.suatChieuService = Objects.requireNonNull(suatChieuService, "SuatChieuService không được null!");
+        this.coordinator = Objects.requireNonNull(coordinator, "BookingOperationCoordinator không được null!");
+    }
+
+    @Autowired
+    public SuatChieuController(
+            SuatChieuService suatChieuService,
+            ObjectProvider<BookingOperationCoordinator> coordinatorProvider) {
+        this(suatChieuService, coordinatorProvider.getIfAvailable(BookingOperationCoordinator::new));
     }
 
     /**
@@ -44,10 +58,11 @@ public class SuatChieuController {
     public ResponseEntity<List<SuatChieuResponse>> layDanhSachSuatChieuCoTheDatVe(
             @RequestParam(name = "sort", required = false) String sort) {
         SapXepSuatChieuStrategy strategy = ShowtimeSortStrategyResolver.chonStrategy(sort);
-        List<SuatChieuResponse> danhSach = suatChieuService.laySuatChieuCoTheDatVe(strategy)
-                .stream()
-                .map(SuatChieuResponse::from)
-                .toList();
+        List<SuatChieuResponse> danhSach = coordinator.thucThiDoc(() ->
+                suatChieuService.laySuatChieuCoTheDatVe(strategy)
+                        .stream()
+                        .map(SuatChieuResponse::from)
+                        .toList());
         return ResponseEntity.ok(danhSach);
     }
 
@@ -62,7 +77,9 @@ public class SuatChieuController {
     @GetMapping("/{maSuatChieu}")
     public ResponseEntity<SuatChieuResponse> layChiTietSuatChieu(
             @PathVariable String maSuatChieu) throws EntityNotFoundException, ValidationException {
-        SuatChieu suatChieu = suatChieuService.timSuatChieuCoTheDatVeTheoMa(maSuatChieu);
-        return ResponseEntity.ok(SuatChieuResponse.from(suatChieu));
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            SuatChieu suatChieu = suatChieuService.timSuatChieuCoTheDatVeTheoMa(maSuatChieu);
+            return ResponseEntity.ok(SuatChieuResponse.from(suatChieu));
+        }
     }
 }

@@ -2,14 +2,18 @@ package com.ctu.datvephim.controller;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.dto.response.SeatResponse;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
@@ -23,7 +27,8 @@ import com.ctu.datvephim.service.SuatChieuService;
 /**
  * Controller cung cấp API xem trạng thái ghế theo suất chiếu.
  *
- * API này cho phép truy cập công khai.
+ * API này cho phép truy cập công khai. Sử dụng Read Lock của {@link BookingOperationCoordinator}
+ * để giữ cấu hình phòng, ghế và giá suất chiếu nhất quán khi tạo danh sách {@link SeatResponse}.
  */
 @RestController
 @RequestMapping("/api/showtimes")
@@ -31,18 +36,29 @@ public class ShowtimeSeatController {
 
     private final SuatChieuService suatChieuService;
     private final BookingService bookingService;
+    private final BookingOperationCoordinator coordinator;
 
-    /**
-     * Khởi tạo Controller.
-     *
-     * @param suatChieuService dịch vụ suất chiếu
-     * @param bookingService dịch vụ đặt vé
-     */
     public ShowtimeSeatController(
             SuatChieuService suatChieuService,
             BookingService bookingService) {
-        this.suatChieuService = suatChieuService;
-        this.bookingService = bookingService;
+        this(suatChieuService, bookingService, new BookingOperationCoordinator());
+    }
+
+    public ShowtimeSeatController(
+            SuatChieuService suatChieuService,
+            BookingService bookingService,
+            BookingOperationCoordinator coordinator) {
+        this.suatChieuService = Objects.requireNonNull(suatChieuService, "SuatChieuService không được null!");
+        this.bookingService = Objects.requireNonNull(bookingService, "BookingService không được null!");
+        this.coordinator = Objects.requireNonNull(coordinator, "BookingOperationCoordinator không được null!");
+    }
+
+    @Autowired
+    public ShowtimeSeatController(
+            SuatChieuService suatChieuService,
+            BookingService bookingService,
+            ObjectProvider<BookingOperationCoordinator> coordinatorProvider) {
+        this(suatChieuService, bookingService, coordinatorProvider.getIfAvailable(BookingOperationCoordinator::new));
     }
 
     /**
@@ -57,39 +73,32 @@ public class ShowtimeSeatController {
     @GetMapping("/{maSuatChieu}/seats")
     public ResponseEntity<List<SeatResponse>> layDanhSachGhe(
             @PathVariable("maSuatChieu") String maSuatChieu)
-            throws EntityNotFoundException,ValidationException,BookingNotAllowedException {
+            throws EntityNotFoundException, ValidationException, BookingNotAllowedException {
 
-        // 1. Kiểm tra mã suất chiếu
         if (maSuatChieu == null || maSuatChieu.isBlank()) {
             throw new InvalidRequestParameterException("Mã suất chiếu không được để trống");
         }
         String maSuatHopLe = maSuatChieu.trim();
 
-        // 2. Kiểm tra suất chiếu có tồn tại hay không
-        // Không dùng timSuatChieuCoTheDatVeTheoMa()
-        // vì cần phân biệt lỗi 404 và 409.
-        SuatChieu suatChieu =suatChieuService.timSuatChieuTheoMa(maSuatHopLe);
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            SuatChieu suatChieu = suatChieuService.timSuatChieuTheoMa(maSuatHopLe);
+            List<Ghe> gheConTrong = bookingService.layDanhSachGheConTrong(maSuatHopLe);
 
-        // 3. Lấy danh sách ghế còn trống.
-        // Phương thức này cũng kiểm tra điều kiện đặt vé.
-        List<Ghe> gheConTrong =bookingService.layDanhSachGheConTrong(maSuatHopLe);
+            Set<String> maGheConTrong = new HashSet<>();
+            for (Ghe ghe : gheConTrong) {
+                maGheConTrong.add(ghe.getMaGhe());
+            }
 
-        // 4. Lưu mã các ghế còn trống vào Set
-        Set<String> maGheConTrong = new HashSet<>();
+            List<SeatResponse> response = suatChieu.getPhongChieu()
+                    .getDanhSachGhe()
+                    .stream()
+                    .map(ghe -> SeatResponse.from(
+                            ghe,
+                            suatChieu.getGiaVe(),
+                            maGheConTrong.contains(ghe.getMaGhe()) ? "TRONG" : "DA_DAT"))
+                    .toList();
 
-        for (Ghe ghe : gheConTrong) {
-            maGheConTrong.add(ghe.getMaGhe());
+            return ResponseEntity.ok(response);
         }
-
-        // 5. Lấy toàn bộ ghế thuộc phòng chiếu
-        // Sau đó xác định trạng thái của từng ghế.
-        List<SeatResponse> response =
-                suatChieu.getPhongChieu()
-                        .getDanhSachGhe()
-                        .stream()
-                        .map(ghe -> SeatResponse.from(ghe,suatChieu.getGiaVe(),
-                                maGheConTrong.contains(ghe.getMaGhe())? "TRONG": "DA_DAT")).toList();
-        // 6. Trả HTTP 200
-        return ResponseEntity.ok(response);
     }
 }
