@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -19,8 +20,11 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation .ResponseEntityExceptionHandler;
 
 import com.ctu.datvephim.dto.response.ApiErrorResponse;
+import com.ctu.datvephim.exception.AdminOperationNotAllowedException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
+import com.ctu.datvephim.exception.ReviewNotAllowedException;
+import com.ctu.datvephim.exception.ScheduleConflictException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.exception.AuthenticationException;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
@@ -94,6 +98,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	/**
+	 * Xử lý thao tác đánh giá phim không đủ điều kiện nghiệp vụ.
+	 *
+	 * @param ex ngoại lệ đánh giá phim không được phép
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng mã REVIEW_NOT_ALLOWED
+	 */
+	@ExceptionHandler(ReviewNotAllowedException.class)
+	public ResponseEntity<ApiErrorResponse> handleReviewNotAllowed(ReviewNotAllowedException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "REVIEW_NOT_ALLOWED", ex.getMessage(), request);
+	}
+
+	/**
 	 * Xử lý thao tác đặt hoặc hủy vé không được phép.
 	 *
 	 * @param ex ngoại lệ do BookingService phát sinh
@@ -103,6 +119,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(BookingNotAllowedException.class)
 	public ResponseEntity<ApiErrorResponse> handleBookingNotAllowed(BookingNotAllowedException ex, HttpServletRequest request) {
 	    return taoResponse(HttpStatus.CONFLICT, "BOOKING_NOT_ALLOWED", ex.getMessage(), request);
+	}
+
+	/**
+	 * Xử lý xung đột lịch chiếu khi thêm hoặc cập nhật suất chiếu.
+	 *
+	 * @param ex ngoại lệ trùng lịch chiếu
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng mã SCHEDULE_CONFLICT
+	 */
+	@ExceptionHandler(ScheduleConflictException.class)
+	public ResponseEntity<ApiErrorResponse> handleScheduleConflict(ScheduleConflictException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "SCHEDULE_CONFLICT", ex.getMessage(), request);
+	}
+
+	/**
+	 * Xử lý thao tác quản trị bị từ chối bởi điều kiện nghiệp vụ hiện tại.
+	 *
+	 * @param ex ngoại lệ thao tác quản trị không được phép
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 409 cùng mã ADMIN_OPERATION_NOT_ALLOWED
+	 */
+	@ExceptionHandler(AdminOperationNotAllowedException.class)
+	public ResponseEntity<ApiErrorResponse> handleAdminOperationNotAllowed(AdminOperationNotAllowedException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.CONFLICT, "ADMIN_OPERATION_NOT_ALLOWED", ex.getMessage(), request);
 	}
 
 	/**
@@ -117,6 +157,32 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(AuthenticationException.class)
 	public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
 	    return taoResponse(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Thông tin đăng nhập không hợp lệ", request);
+	}
+
+	/**
+	 * Xử lý ngoại lệ xác thực của Spring Security phát sinh bên trong Controller hoặc CurrentUserService (BE-05).
+	 *
+	 * @param ex ngoại lệ xác thực Spring Security (ví dụ AuthenticationCredentialsNotFoundException)
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 401 cùng mã UNAUTHENTICATED
+	 */
+	@ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+	public ResponseEntity<ApiErrorResponse> handleSpringSecurityAuthentication(
+	        org.springframework.security.core.AuthenticationException ex,
+	        HttpServletRequest request) {
+	    return taoResponse(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục", request);
+	}
+
+	/**
+	 * Xử lý ngoại lệ từ chối quyền truy cập của Spring Security phát sinh bên trong Controller hoặc CurrentUserService (BE-05).
+	 *
+	 * @param ex ngoại lệ từ chối quyền truy cập
+	 * @param request HTTP Request hiện tại
+	 * @return HTTP 403 cùng mã FORBIDDEN
+	 */
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+	    return taoResponse(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền truy cập tài nguyên này", request);
 	}
 
     /**
