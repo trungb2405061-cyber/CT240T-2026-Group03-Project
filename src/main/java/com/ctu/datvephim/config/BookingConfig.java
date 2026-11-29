@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.ctu.datvephim.concurrent.BackgroundNotificationService;
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.concurrent.ConsoleNotificationHandler;
 import com.ctu.datvephim.concurrent.NotificationHandler;
 import com.ctu.datvephim.concurrent.NotificationType;
@@ -141,8 +142,14 @@ public class BookingConfig {
             IGenericRepository<VeXemPhim, String> veRepository,
             @Qualifier("suatChieuRepository")
             IGenericRepository<SuatChieu, String> suatChieuRepository,
-            BookingEventPublisher eventPublisher) {
-        return new BookingService(hoaDonRepository,veRepository,suatChieuRepository,eventPublisher);
+            BookingEventPublisher eventPublisher,
+            BookingOperationCoordinator bookingOperationCoordinator) {
+        return new BookingService(
+                hoaDonRepository,
+                veRepository,
+                suatChieuRepository,
+                eventPublisher,
+                bookingOperationCoordinator);
     }
     /**
      * Khởi động Worker khi ứng dụng đã sẵn sàng.
