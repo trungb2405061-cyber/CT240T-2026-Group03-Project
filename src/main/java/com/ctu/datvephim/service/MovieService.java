@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ValidationException;
@@ -26,6 +27,7 @@ import com.ctu.datvephim.util.ValidationUtils;
 public class MovieService {
 	private final IGenericRepository<Phim, String> phimRepository;
 	private final IGenericRepository<SuatChieu, String> suatChieuRepository;
+	private final BookingOperationCoordinator coordinator;
 
 	/**
 	 * Khởi tạo MovieService với Repository phim và suất chiếu.
@@ -43,8 +45,24 @@ public class MovieService {
 	public MovieService(
 	        IGenericRepository<Phim, String> phimRepository,
 	        IGenericRepository<SuatChieu, String> suatChieuRepository) {
-	    this.phimRepository = Objects.requireNonNull( phimRepository,"Repository phim không được null!");
-	    this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository,"Repository suất chiếu không được null!");
+	    this(phimRepository, suatChieuRepository, new BookingOperationCoordinator());
+	}
+
+	/**
+	 * Khởi tạo MovieService với thành phần điều phối xử lý đồng thời dùng chung.
+	 *
+	 * @param phimRepository Repository quản lý phim
+	 * @param suatChieuRepository Repository quản lý suất chiếu
+	 * @param coordinator thành phần điều phối khóa đọc/ghi dùng chung
+	 * @throws NullPointerException nếu một trong các tham số là null
+	 */
+	public MovieService(
+	        IGenericRepository<Phim, String> phimRepository,
+	        IGenericRepository<SuatChieu, String> suatChieuRepository,
+	        BookingOperationCoordinator coordinator) {
+	    this.phimRepository = Objects.requireNonNull(phimRepository, "Repository phim không được null!");
+	    this.suatChieuRepository = Objects.requireNonNull(suatChieuRepository, "Repository suất chiếu không được null!");
+	    this.coordinator = Objects.requireNonNull(coordinator, "BookingOperationCoordinator không được null!");
 	}
 	/**
      * 1. Thêm phim mới vào hệ thống.
@@ -66,9 +84,11 @@ public class MovieService {
 		if(phim == null)
 			throw new ValidationException("Thông tin phim không được null!");
 		String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
-		if(phimRepository.existsById(maPhim))
-			throw new DuplicateKeyException("Mã phim " + maPhim + " đã tồn tại!");
-		phimRepository.save(maPhim, phim);
+		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
+			if(phimRepository.existsById(maPhim))
+				throw new DuplicateKeyException("Mã phim " + maPhim + " đã tồn tại!");
+			phimRepository.save(maPhim, phim);
+		}
 	}
 	
 	/**
@@ -88,7 +108,9 @@ public class MovieService {
      */
 	public Phim timPhimTheoMa(String maPhim) throws EntityNotFoundException {
 		String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhim, "Mã phim");
-		return phimRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim có mã: " + maHopLe));
+		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+			return phimRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim có mã: " + maHopLe));
+		}
 	}
 	
 	/**
@@ -104,7 +126,9 @@ public class MovieService {
      * @return danh sách tất cả phim, có thể rỗng
      */
 	public List<Phim> layTatCaPhim() {
-		return Collections.unmodifiableList(new ArrayList<>(phimRepository.findAll()));
+		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+			return Collections.unmodifiableList(new ArrayList<>(phimRepository.findAll()));
+		}
 	}
 	
 	/**
@@ -120,8 +144,10 @@ public class MovieService {
      * @return danh sách phim đang kinh doanh, có thể rỗng
      */
 	public List<Phim> layPhimDangKinhDoanh() {
-		List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> phim.isDangKinhDoanh());
-		return Collections.unmodifiableList(new ArrayList<>(ketQua));
+		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+			List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> phim.isDangKinhDoanh());
+			return Collections.unmodifiableList(new ArrayList<>(ketQua));
+		}
 	}
 	
 	/**
@@ -141,11 +167,13 @@ public class MovieService {
      */
 	public List<Phim> timPhimTheoTen(String tuKhoa) {
 		String tuKhoaHopLe = ValidationUtils.kiemTraChuoiBatBuoc(tuKhoa, "Từ khóa tìm phim").toLowerCase(Locale.ROOT);
-		List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> {
-				String tenPhim = phim.getTenPhim();
-				return tenPhim != null && tenPhim.toLowerCase(Locale.ROOT).contains(tuKhoaHopLe);
-			});
-		return Collections.unmodifiableList(new ArrayList<>(ketQua));
+		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+			List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> {
+					String tenPhim = phim.getTenPhim();
+					return tenPhim != null && tenPhim.toLowerCase(Locale.ROOT).contains(tuKhoaHopLe);
+				});
+			return Collections.unmodifiableList(new ArrayList<>(ketQua));
+		}
 	}
 
 	/**
@@ -168,19 +196,21 @@ public class MovieService {
 	public List<Phim> timPhimDangKinhDoanhTheoTen(String tuKhoa) {
 	    // Bước 1: Kiểm tra và chuẩn hóa từ khóa
 	    String tuKhoaHopLe = ValidationUtils.kiemTraChuoiBatBuoc(tuKhoa, "Từ khóa tìm phim").toLowerCase(Locale.ROOT);
-	    // Bước 2: Tìm phim thỏa mãn cả hai điều kiện
-	    List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> {
-	        // Chỉ tìm phim đang kinh doanh
-	        if (!phim.isDangKinhDoanh()) {
-	            return false;
-	        }
-	        // Lấy tên phim
-	        String tenPhim = phim.getTenPhim();
-	        // Kiểm tra tên phim có chứa từ khóa không
-	        return tenPhim != null&& tenPhim.toLowerCase(Locale.ROOT).contains(tuKhoaHopLe);
-	    });
-	    // Bước 3: Trả về danh sách chỉ đọc
-	    return Collections.unmodifiableList(new ArrayList<>(ketQua));
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+	        // Bước 2: Tìm phim thỏa mãn cả hai điều kiện
+	        List<? extends Phim> ketQua = phimRepository.findAllBy(phim -> {
+	            // Chỉ tìm phim đang kinh doanh
+	            if (!phim.isDangKinhDoanh()) {
+	                return false;
+	            }
+	            // Lấy tên phim
+	            String tenPhim = phim.getTenPhim();
+	            // Kiểm tra tên phim có chứa từ khóa không
+	            return tenPhim != null&& tenPhim.toLowerCase(Locale.ROOT).contains(tuKhoaHopLe);
+	        });
+	        // Bước 3: Trả về danh sách chỉ đọc
+	        return Collections.unmodifiableList(new ArrayList<>(ketQua));
+	    }
 	}
 
 	/**
@@ -206,54 +236,56 @@ public class MovieService {
 	    }
 	    // Bước 2: Kiểm tra mã phim
 	    String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
-	    // Bước 3: Tìm phim hiện tại trong Repository
-	    Phim phimHienTai = timPhimTheoMa(maPhim);
-	    // Bước 4: Kiểm tra thời lượng có thay đổi không
-	    if (phimHienTai.getThoiLuong() != phim.getThoiLuong()) {
-	        LocalDateTime hienTai = LocalDateTime.now();
-	        // Tìm suất chiếu cản trở việc thay đổi thời lượng
-	        boolean conSuatChieu = !suatChieuRepository.findAllBy(
-	                suat -> {
-	                    if (suat == null || suat.getPhim() == null) {
-	                        return false;
-	                    }
-	                    // Chỉ xét suất chiếu thuộc phim đang cập nhật
-	                    if (!maPhim.equals(suat.getPhim().getMaPhim())) {
-	                        return false;
-	                    }
-	                    TrangThaiSuatChieu trangThai =suat.getTrangThai();
-	                    // Suất chiếu đang diễn ra
-	                    if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
-	                        return true;
-	                    }
-	                    // Suất chiếu sắp diễn ra trong tương lai
-	                    return trangThai == TrangThaiSuatChieu.SAP_CHIEU
-	                            && suat.getThoiGianBatDau() != null
-	                            && suat.getThoiGianBatDau().isAfter(hienTai);
-	                }).isEmpty();
-	
-	        // Bước 5: Từ chối thay đổi thời lượng nếu có lịch chiếu
-	        if (conSuatChieu) {
-	            throw new IllegalStateException(
-	                    "Không thể thay đổi thời lượng phim vì "
-	                    + "vẫn còn suất chiếu sắp diễn ra "
-	                    + "hoặc đang diễn ra!");
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
+	        // Bước 3: Tìm phim hiện tại trong Repository
+	        Phim phimHienTai = timPhimTheoMa(maPhim);
+	        // Bước 4: Kiểm tra thời lượng có thay đổi không
+	        if (phimHienTai.getThoiLuong() != phim.getThoiLuong()) {
+	            LocalDateTime hienTai = LocalDateTime.now();
+	            // Tìm suất chiếu cản trở việc thay đổi thời lượng
+	            boolean conSuatChieu = !suatChieuRepository.findAllBy(
+	                    suat -> {
+	                        if (suat == null || suat.getPhim() == null) {
+	                            return false;
+	                        }
+	                        // Chỉ xét suất chiếu thuộc phim đang cập nhật
+	                        if (!maPhim.equals(suat.getPhim().getMaPhim())) {
+	                            return false;
+	                        }
+	                        TrangThaiSuatChieu trangThai = suat.getTrangThai();
+	                        // Suất chiếu đang diễn ra
+	                        if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
+	                            return true;
+	                        }
+	                        // Suất chiếu sắp diễn ra trong tương lai
+	                        return trangThai == TrangThaiSuatChieu.SAP_CHIEU
+	                                && suat.getThoiGianBatDau() != null
+	                                && suat.getThoiGianBatDau().isAfter(hienTai);
+	                    }).isEmpty();
+
+	            // Bước 5: Từ chối thay đổi thời lượng nếu có lịch chiếu
+	            if (conSuatChieu) {
+	                throw new IllegalStateException(
+	                        "Không thể thay đổi thời lượng phim vì "
+	                        + "vẫn còn suất chiếu sắp diễn ra "
+	                        + "hoặc đang diễn ra!");
+	            }
 	        }
+	        // Bước 6: Cập nhật các thông tin quản lý được phép thay đổi
+	        phimHienTai.capNhatThongTin(
+	                phim.getTenPhim(),
+	                phim.getNgayPhatHanh(),
+	                phim.getThoiLuong(),
+	                phim.getTenDaoDien(),
+	                phim.getQuocGia(),
+	                phim.getMoTa(),
+	                phim.getHinhAnh(),
+	                phim.getTheLoai(),
+	                phim.getDienVien()
+	        );
+	        // Bước 7: Lưu đối tượng phim hiện tại vào Repository
+	        phimRepository.update(maPhim, phimHienTai);
 	    }
-	    // Bước 6: Cập nhật các thông tin quản lý được phép thay đổi
-	    phimHienTai.capNhatThongTin(
-	            phim.getTenPhim(),
-	            phim.getNgayPhatHanh(),
-	            phim.getThoiLuong(),
-	            phim.getTenDaoDien(),
-	            phim.getQuocGia(),
-	            phim.getMoTa(),
-	            phim.getHinhAnh(),
-	            phim.getTheLoai(),
-	            phim.getDienVien()
-	    );
-	    // Bước 7: Lưu đối tượng phim hiện tại vào Repository
-	    phimRepository.update(maPhim, phimHienTai);
 	}
 
 	
@@ -279,40 +311,42 @@ public class MovieService {
 	 */
 	public void ngungKinhDoanh(String maPhim)
 	        throws EntityNotFoundException {
-	    // Bước 1: Tìm phim cần ngừng kinh doanh
-	    Phim phim = timPhimTheoMa(maPhim);
-	    // Bước 2: Lấy thời điểm hiện tại
-	    LocalDateTime hienTai = LocalDateTime.now();
-	    // Bước 3: Kiểm tra các suất chiếu thuộc phim
-	    boolean conSuatChieu = !suatChieuRepository.findAllBy(suat -> {
-	        if (suat == null || suat.getPhim() == null) {
-	            return false;
-	        }
-	        // Kiểm tra suất chiếu thuộc phim cần ngừng kinh doanh
-	        if (!phim.getMaPhim().equals(suat.getPhim().getMaPhim())) {
-	            return false;
-	        }
-	        TrangThaiSuatChieu trangThai = suat.getTrangThai();
-	        // Suất chiếu đang diễn ra
-	        if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
-	            return true;
-	        }
-	        // Suất chiếu sắp chiếu và thời gian bắt đầu ở tương lai
-	        return trangThai == TrangThaiSuatChieu.SAP_CHIEU
-	                && suat.getThoiGianBatDau() != null
-	                && suat.getThoiGianBatDau().isAfter(hienTai);
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
+	        // Bước 1: Tìm phim cần ngừng kinh doanh
+	        Phim phim = timPhimTheoMa(maPhim);
+	        // Bước 2: Lấy thời điểm hiện tại
+	        LocalDateTime hienTai = LocalDateTime.now();
+	        // Bước 3: Kiểm tra các suất chiếu thuộc phim
+	        boolean conSuatChieu = !suatChieuRepository.findAllBy(suat -> {
+	            if (suat == null || suat.getPhim() == null) {
+	                return false;
+	            }
+	            // Kiểm tra suất chiếu thuộc phim cần ngừng kinh doanh
+	            if (!phim.getMaPhim().equals(suat.getPhim().getMaPhim())) {
+	                return false;
+	            }
+	            TrangThaiSuatChieu trangThai = suat.getTrangThai();
+	            // Suất chiếu đang diễn ra
+	            if (trangThai == TrangThaiSuatChieu.DANG_CHIEU) {
+	                return true;
+	            }
+	            // Suất chiếu sắp chiếu và thời gian bắt đầu ở tương lai
+	            return trangThai == TrangThaiSuatChieu.SAP_CHIEU
+	                    && suat.getThoiGianBatDau() != null
+	                    && suat.getThoiGianBatDau().isAfter(hienTai);
 
-	    }).isEmpty();
-	    // Bước 4: Từ chối nếu còn suất chiếu cản trở
-	    if (conSuatChieu) {
-	        throw new IllegalStateException(
-	                "Không thể ngừng kinh doanh phim vì vẫn còn "
-	                + "suất chiếu sắp diễn ra hoặc đang diễn ra!");
+	        }).isEmpty();
+	        // Bước 4: Từ chối nếu còn suất chiếu cản trở
+	        if (conSuatChieu) {
+	            throw new IllegalStateException(
+	                    "Không thể ngừng kinh doanh phim vì vẫn còn "
+	                    + "suất chiếu sắp diễn ra hoặc đang diễn ra!");
+	        }
+	        // Bước 5: Ngừng kinh doanh phim
+	        phim.ngungKinhDoanh();
+	        // Bước 6: Cập nhật Repository, không xóa phim
+	        phimRepository.update(phim.getMaPhim(), phim);
 	    }
-	    // Bước 5: Ngừng kinh doanh phim
-	    phim.ngungKinhDoanh();
-	    // Bước 6: Cập nhật Repository, không xóa phim
-	    phimRepository.update(phim.getMaPhim(), phim);
 	}
 
 	/**
@@ -334,16 +368,18 @@ public class MovieService {
 	 */
 	public void moKinhDoanh(String maPhim)
 	        throws EntityNotFoundException {
-	    // Bước 1: Tìm phim theo mã
-	    Phim phim = timPhimTheoMa(maPhim);
-	    // Bước 2: Kiểm tra trạng thái kinh doanh hiện tại
-	    if (phim.isDangKinhDoanh()) {
-	        throw new IllegalStateException("Phim đã đang kinh doanh, không cần mở lại!");
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
+	        // Bước 1: Tìm phim theo mã
+	        Phim phim = timPhimTheoMa(maPhim);
+	        // Bước 2: Kiểm tra trạng thái kinh doanh hiện tại
+	        if (phim.isDangKinhDoanh()) {
+	            throw new IllegalStateException("Phim đã đang kinh doanh, không cần mở lại!");
+	        }
+	        // Bước 3: Mở lại kinh doanh phim
+	        phim.moKinhDoanh();
+	        // Bước 4: Cập nhật phim trong Repository
+	        phimRepository.update(phim.getMaPhim(), phim);
 	    }
-	    // Bước 3: Mở lại kinh doanh phim
-	    phim.moKinhDoanh();
-	    // Bước 4: Cập nhật phim trong Repository
-	    phimRepository.update(phim.getMaPhim(), phim);
 	}
 	
 	/**
@@ -359,7 +395,9 @@ public class MovieService {
      * @return tổng số phim
      */
 	public long demSoLuongPhim() {
-        return phimRepository.count();
+        try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+            return phimRepository.count();
+        }
     }
 	/**
 	 * 11. Tìm phim đang kinh doanh theo mã định danh, dùng cho API công khai.
@@ -387,13 +425,15 @@ public class MovieService {
 	    if (maPhim == null || maPhim.isBlank()) {
 	        throw new EntityNotFoundException("Không tìm thấy phim: mã phim không được để trống");
 	    }
-	    // Bước 2: Tìm phim theo mã (tái sử dụng nghiệp vụ có sẵn)
-	    Phim phim = timPhimTheoMa(maPhim);
-	    // Bước 3: Phim ngừng kinh doanh không được công khai
-	    if (!phim.isDangKinhDoanh()) {
-	        throw new EntityNotFoundException("Không tìm thấy phim có mã: " + maPhim.trim());
+	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
+	        // Bước 2: Tìm phim theo mã (tái sử dụng nghiệp vụ có sẵn)
+	        Phim phim = timPhimTheoMa(maPhim);
+	        // Bước 3: Phim ngừng kinh doanh không được công khai
+	        if (!phim.isDangKinhDoanh()) {
+	            throw new EntityNotFoundException("Không tìm thấy phim có mã: " + maPhim.trim());
+	        }
+	        // Bước 4: Trả về phim hợp lệ, không thay đổi dữ liệu
+	        return phim;
 	    }
-	    // Bước 4: Trả về phim hợp lệ, không thay đổi dữ liệu
-	    return phim;
 	}
 }

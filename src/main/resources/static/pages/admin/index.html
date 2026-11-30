@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Khu vực quản lý | Cinema Booking</title>
+
+    <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/admin.css">
+</head>
+
+<body data-auth-required>
+
+    <header id="app-header"></header>
+
+    <main class="main-content">
+        <div class="container">
+
+            <section class="page-heading">
+                <h1>Khu vực quản lý hệ thống</h1>
+                <p class="muted-text">
+                    Điều hướng nhanh đến các chức năng quản lý phim, phòng chiếu, ghế và suất chiếu.
+                </p>
+            </section>
+
+            <div id="page-status" hidden></div>
+
+            <nav id="admin-nav"
+                 class="admin-nav"
+                 data-private
+                 hidden>
+            </nav>
+
+            <!-- Nội dung quản lý chỉ hiển thị sau khi xác minh quyền QUAN_LY thành công -->
+            <section id="admin-content"
+                     class="page-section"
+                     data-private
+                     hidden>
+
+                <div class="admin-overview-grid">
+                    <article class="card admin-card">
+                        <h2>Quản lý phim</h2>
+                        <p>
+                            Thêm phim mới, cập nhật thông tin, ngừng hoặc mở lại kinh doanh phim theo đúng điều kiện lịch chiếu.
+                        </p>
+                        <div class="admin-card-actions">
+                            <a href="/pages/admin/movies.html"
+                               class="btn btn-primary">
+                                Mở quản lý phim
+                            </a>
+                        </div>
+                    </article>
+
+                    <article class="card admin-card">
+                        <h2>Quản lý phòng chiếu &amp; ghế</h2>
+                        <p>
+                            Thêm phòng chiếu, cập nhật trạng thái phòng và cấu hình danh sách ghế thường, VIP, ghế đôi.
+                        </p>
+                        <div class="admin-card-actions">
+                            <a href="/pages/admin/rooms.html"
+                               class="btn btn-primary">
+                                Mở quản lý phòng
+                            </a>
+                        </div>
+                    </article>
+
+                    <article class="card admin-card">
+                        <h2>Quản lý suất chiếu</h2>
+                        <p>
+                            Tạo lịch chiếu mới, kiểm tra trùng lịch, cập nhật thời gian, giá vé, phòng chiếu, trạng thái và hủy suất.
+                        </p>
+                        <div class="admin-card-actions">
+                            <a href="/pages/admin/showtimes.html"
+                               class="btn btn-primary">
+                                Mở quản lý suất chiếu
+                            </a>
+                        </div>
+                    </article>
+                </div>
+
+                <article class="card">
+                    <h2>Tài khoản quản lý hiện tại</h2>
+                    <p id="admin-account-summary"
+                       class="muted-text">
+                    </p>
+                    <div class="button-group">
+                        <a href="/pages/profile.html"
+                           class="btn btn-outline">
+                            Xem &amp; cập nhật hồ sơ
+                        </a>
+                        <a href="/pages/change-password.html"
+                           class="btn btn-outline">
+                            Đổi mật khẩu
+                        </a>
+                    </div>
+                </article>
+
+            </section>
+
+        </div>
+    </main>
+
+    <footer id="app-footer"></footer>
+
+    <script type="module"
+            src="/js/pages/admin/index.js">
+    </script>
+
+</body>
+
+</html>

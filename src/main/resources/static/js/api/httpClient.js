@@ -313,4 +313,16 @@ export const httpClient = {
             body,
         })
     },
+
+
+    /**
+     * Gửi DELETE Request.
+     */
+    delete(path, options = {}) {
+
+        return request(path, {
+            ...options,
+            method: 'DELETE',
+        })
+    },
 }
