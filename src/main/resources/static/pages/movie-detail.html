@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/css/global.css">
     <link rel="stylesheet" href="/css/movies.css">
     <link rel="stylesheet" href="/css/showtimes.css">
+    <link rel="stylesheet" href="/css/reviews.css">
 </head>
 
 <body>
@@ -43,13 +44,53 @@
                     <div id="movie-showtime-grid" class="showtime-grid">
                     </div>
                 </section>
-                <!-- Khu vực dành cho chức năng đánh giá ở Công việc V. -->
-                <section class="card">
-                    <h2>Đánh giá phim</h2>
-                    <div class="movie-review-placeholder">
-                        Chức năng đánh giá phim sẽ được tích hợp
-                        trong Công việc V.
+                <!-- Khu vực dành cho chức năng đánh giá -->
+                <section id="review-section" class="card review-section">
+
+                    <div class="review-heading">
+                        <h2>Đánh giá phim</h2>
+                        <button id="review-reload" class="btn btn-outline" type="button">Tải lại đánh giá</button>
                     </div>
+
+                    <p id="review-summary" class="review-summary">Đang tải thống kê...</p>
+                    <div id="review-summary-status" hidden></div>
+                    <p class="review-help">Bạn có thể đánh giá khi có vé chưa bị hủy của phim và suất chiếu đã kết thúc.</p>
+                    <div id="review-action-status" hidden></div>
+                    <div id="review-access"></div>
+                    <form id="review-form" data-private hidden>
+
+                        <h3 id="review-form-title">Gửi đánh giá</h3>
+
+                        <div class="form-group">
+                            <label class="form-label" for="review-score">Điểm đánh giá</label>
+                            <select id="review-score" class="form-control" required>
+
+                                <option value="5">5 - Rất hay</option>
+                                <option value="4">4 - Hay</option>
+                                <option value="3">3 - Bình thường</option>
+                                <option value="2">2 - Chưa hay</option>
+                                <option value="1">1 - Không thích</option>
+
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="review-text">Nhận xét (không bắt buộc)</label>
+                            <textarea id="review-text" class="form-control" rows="4"></textarea>
+                        </div>
+
+                        <div class="button-group">
+                            <button id="review-submit" class="btn btn-primary" type="submit">Gửi đánh giá</button>
+                            <button id="review-cancel" class="btn btn-secondary" type="button" hidden>Hủy chỉnh sửa</button>
+                        </div>
+
+                    </form>
+
+                    <button id="review-resume" class="btn btn-outline" type="button" hidden>Đã kiểm tra dữ liệu, tiếp tục</button>
+                    <div id="review-list-status" hidden></div>
+
+                    <div id="review-list" class="review-list"></div>
+
                 </section>
             </section>
             <div class="button-group">
