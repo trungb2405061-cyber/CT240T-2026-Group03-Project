@@ -3,13 +3,13 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Quản lý suất chiếu | Cinema Booking</title>
 
     <link rel="stylesheet" href="/css/global.css">
     <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/admin-showtimes.css">
 </head>
 
 <body data-auth-required>
@@ -22,7 +22,7 @@
             <section class="page-heading">
                 <h1>Quản lý suất chiếu</h1>
                 <p class="muted-text">
-                    Trang giữ chỗ phục vụ kiểm tra điều hướng và phân quyền QUAN_LY (sẽ được hoàn thiện bởi Thành viên 2).
+                    Tạo lịch chiếu và cập nhật thời gian, giá vé, phòng chiếu và trạng thái.
                 </p>
             </section>
 
@@ -35,19 +35,150 @@
             </nav>
 
             <section id="admin-content"
-                     class="card"
+                     class="page-section"
                      data-private
                      hidden>
-                <h2>Chức năng đang được triển khai</h2>
-                <p class="muted-text">
-                    Giao diện và REST API quản lý suất chiếu sẽ được hoàn thiện tại nhánh <code>feature/admin-showtime-room-management</code>.
-                </p>
+
+                <article class="card">
+                    <h2>Tạo suất chiếu</h2>
+
+                    <form id="showtime-form">
+
+                        <div class="admin-form-grid">
+
+                            <div class="form-group">
+                                <label class="form-label" for="showtime-code">
+                                    Mã suất chiếu
+                                </label>
+
+                                <input id="showtime-code"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="50"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-select">
+                                    Phim
+                                </label>
+
+                                <select id="movie-select"
+                                        class="form-control"
+                                        required>
+                                    </select>
+                                </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="room-select">
+                                    Phòng chiếu
+                                </label>
+
+                                <select id="room-select"
+                                        class="form-control"
+                                        required>
+                                    </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="base-price">
+                                    Giá vé cơ bản
+                                </label>
+
+								<input id="base-price"
+								       class="form-control"
+								       type="number"
+								       min="1000"
+								       step="1000"
+								       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="start-time">
+                                    Thời gian bắt đầu
+                                </label>
+
+                                <input id="start-time"
+                                       class="form-control"
+                                       type="datetime-local"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="end-time">
+                                    Thời gian kết thúc
+                                </label>
+
+                                <input id="end-time"
+                                       class="form-control"
+                                       type="datetime-local"
+                                       required>
+                            </div>
+
+                        </div>
+
+                        <div class="button-group">
+                            <button class="btn btn-primary"
+                                    type="submit">
+                                Tạo suất chiếu
+                            </button>
+
+                            <button class="btn btn-outline"
+                                    type="reset">
+                                Làm mới
+                            </button>
+                        </div>
+
+                    </form>
+                </article>
+
+                <article class="card">
+
+                    <div class="admin-toolbar">
+                        <div>
+                            <h2>Danh sách suất chiếu</h2>
+                            <p class="muted-text">
+                                Danh sách bao gồm cả suất chiếu đã kết thúc và đã hủy.
+                            </p>
+                        </div>
+
+                        <button id="reload-showtimes"
+                                class="btn btn-outline"
+                                type="button">
+                            Tải lại
+                        </button>
+                    </div>
+
+                    <div class="admin-table-wrapper">
+
+                        <table class="admin-table showtime-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã suất</th>
+                                    <th>Phim</th>
+                                    <th>Phòng</th>
+                                    <th>Bắt đầu</th>
+                                    <th>Kết thúc</th>
+                                    <th>Giá vé</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="showtimes-table-body">
+                            </tbody>
+                        </table>
+
+                    </div>
+                </article>
+
                 <div class="button-group">
                     <a href="/pages/admin/index.html"
                        class="btn btn-secondary">
                         Quay lại khu vực quản lý
                     </a>
                 </div>
+
             </section>
 
         </div>
@@ -56,9 +187,8 @@
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/admin/placeholder.js">
+            src="/js/pages/admin/showtimes.js">
     </script>
 
 </body>
-
 </html>

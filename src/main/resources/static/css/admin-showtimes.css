@@ -1,0 +1,23 @@
+/* Bảng suất chiếu có nhiều cột nên cần vùng cuộn ngang. */
+
+.showtime-table {
+    min-width: 1250px;
+}
+
+.showtime-table th,
+.showtime-table td {
+    white-space: nowrap;
+}
+
+.showtime-table .admin-actions-cell {
+    min-width: 320px;
+    white-space: normal;
+}
+
+.showtime-table .admin-actions-cell .btn {
+    margin: 3px;
+}
+
+.showtime-table .admin-status-select {
+    margin: 3px;
+}
