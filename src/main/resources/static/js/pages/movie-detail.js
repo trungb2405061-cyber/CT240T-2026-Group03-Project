@@ -4,6 +4,8 @@ import {showStatus,clearStatus
 import { getMovieDetail } from '../api/movieApi.js'
 import { getMovieShowtimes } from '../api/showtimeApi.js'
 import { createShowtimeCard } from '../components/showtimeCard.js'
+import { initReviewSection }
+    from '../components/reviewSection.js'
 initLayout()
 const pageStatus = document.getElementById('page-status')
 const movieContent = document.getElementById('movie-content')
@@ -82,6 +84,9 @@ async function initPage() {
         const movie = await getMovieDetail(maPhim)
         renderMovie(movie)
         clearStatus(pageStatus)
+        // Khởi tạo khu vực đánh giá độc lập.
+        initReviewSection(maPhim.trim(), movie)
+        // Giữ nguyên chức năng tải suất chiếu.
         await loadMovieShowtimes(maPhim)
     } catch (error) {
         movieContent.hidden = true
