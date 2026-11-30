@@ -1,47 +1,101 @@
 <!DOCTYPE html>
 <html lang="vi">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Quản lý phòng chiếu | Cinema Booking</title>
-
     <link rel="stylesheet" href="/css/global.css">
     <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/admin-rooms.css">
 </head>
-
 <body data-auth-required>
-
     <header id="app-header"></header>
-
     <main class="main-content">
         <div class="container">
-
             <section class="page-heading">
                 <h1>Quản lý phòng chiếu</h1>
                 <p class="muted-text">
-                    Trang giữ chỗ phục vụ kiểm tra điều hướng và phân quyền QUAN_LY (sẽ được hoàn thiện bởi Thành viên 2).
+                    Thêm phòng, cập nhật thông tin và quản lý trạng thái phòng chiếu.
                 </p>
             </section>
-
             <div id="page-status" hidden></div>
-
             <nav id="admin-nav"
                  class="admin-nav"
                  data-private
                  hidden>
             </nav>
-
             <section id="admin-content"
-                     class="card"
+                     class="page-section"
                      data-private
                      hidden>
-                <h2>Chức năng đang được triển khai</h2>
-                <p class="muted-text">
-                    Giao diện và REST API quản lý phòng chiếu sẽ được hoàn thiện tại nhánh <code>feature/admin-showtime-room-management</code>.
-                </p>
+                <article class="card">
+                    <h2>Thêm phòng chiếu</h2>
+                    <form id="room-form">
+                        <div class="admin-form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="room-code">
+                                    Mã phòng
+                                </label>
+                                <input id="room-code"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="50"
+                                       required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="room-name">
+                                    Tên phòng
+                                </label>
+                                <input id="room-name"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="100"
+                                       required>
+                            </div>
+                        </div>
+                        <div class="button-group">
+                            <button class="btn btn-primary"
+                                    type="submit">
+                                Thêm phòng
+                            </button>
+                            <button class="btn btn-outline"
+                                    type="reset">
+                                Làm mới
+                            </button>
+                        </div>
+                    </form>
+                </article>
+                <article class="card">
+                    <div class="admin-toolbar">
+                        <div>
+                            <h2>Danh sách phòng chiếu</h2>
+                            <p class="muted-text">
+                                Quản lý thông tin và danh sách ghế của từng phòng.
+                            </p>
+                        </div>
+                        <button id="reload-rooms"
+                                class="btn btn-outline"
+                                type="button">
+                            Tải lại
+                        </button>
+                    </div>
+                    <div class="admin-table-wrapper">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã phòng</th>
+                                    <th>Tên phòng</th>
+                                    <th>Trạng thái</th>
+                                    <th>Số lượng ghế</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="rooms-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
                 <div class="button-group">
                     <a href="/pages/admin/index.html"
                        class="btn btn-secondary">
@@ -49,16 +103,11 @@
                     </a>
                 </div>
             </section>
-
         </div>
     </main>
-
     <footer id="app-footer"></footer>
-
     <script type="module"
-            src="/js/pages/admin/placeholder.js">
+            src="/js/pages/admin/rooms.js">
     </script>
-
 </body>
-
 </html>

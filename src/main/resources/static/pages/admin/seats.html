@@ -3,13 +3,13 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Quản lý ghế phòng chiếu | Cinema Booking</title>
 
     <link rel="stylesheet" href="/css/global.css">
     <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/admin-rooms.css">
 </head>
 
 <body data-auth-required>
@@ -21,8 +21,8 @@
 
             <section class="page-heading">
                 <h1>Quản lý ghế phòng chiếu</h1>
-                <p class="muted-text">
-                    Trang giữ chỗ phục vụ kiểm tra điều hướng và phân quyền QUAN_LY (sẽ được hoàn thiện bởi Thành viên 2).
+                <p id="room-information" class="muted-text">
+                    Đang tải thông tin phòng...
                 </p>
             </section>
 
@@ -35,19 +35,130 @@
             </nav>
 
             <section id="admin-content"
-                     class="card"
+                     class="page-section"
                      data-private
                      hidden>
-                <h2>Chức năng đang được triển khai</h2>
-                <p class="muted-text">
-                    Giao diện và REST API quản lý cấu hình ghế sẽ được hoàn thiện tại nhánh <code>feature/admin-showtime-room-management</code>.
-                </p>
+
+                <article class="card">
+                    <h2>Thêm ghế</h2>
+
+                    <form id="seat-form">
+
+                        <div class="admin-form-grid">
+
+                            <div class="form-group">
+                                <label class="form-label" for="seat-code">
+                                    Mã ghế
+                                </label>
+
+                                <input id="seat-code"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="50"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="seat-number">
+                                    Số ghế
+                                </label>
+
+                                <input id="seat-number"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="30"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="seat-type">
+                                    Loại ghế
+                                </label>
+
+                                <select id="seat-type"
+                                        class="form-control"
+                                        required>
+                                    <option value="GHE_THUONG">Ghế thường</option>
+                                    <option value="GHE_VIP">Ghế VIP</option>
+                                    <option value="GHE_DOI">Ghế đôi</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="seat-extra">
+                                    Phụ phí
+                                </label>
+
+                                <input id="seat-extra"
+                                       class="form-control"
+                                       type="number"
+                                       min="0"
+                                       step="0.01"
+                                       value="0"
+                                       required>
+                            </div>
+
+                        </div>
+
+                        <div class="button-group">
+                            <button class="btn btn-primary"
+                                    type="submit">
+                                Thêm ghế
+                            </button>
+
+                            <button class="btn btn-outline"
+                                    type="reset">
+                                Làm mới
+                            </button>
+                        </div>
+
+                    </form>
+                </article>
+
+                <article class="card">
+
+                    <div class="admin-toolbar">
+                        <div>
+                            <h2>Danh sách ghế</h2>
+                            <p class="muted-text">
+                                Có thể cập nhật loại ghế và phụ phí khi ghế đủ điều kiện.
+                            </p>
+                        </div>
+
+                        <button id="reload-seats"
+                                class="btn btn-outline"
+                                type="button">
+                            Tải lại
+                        </button>
+                    </div>
+
+                    <div class="admin-table-wrapper">
+
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã ghế</th>
+                                    <th>Số ghế</th>
+                                    <th>Loại ghế</th>
+                                    <th>Phụ phí</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="seats-table-body">
+                            </tbody>
+                        </table>
+
+                    </div>
+                </article>
+
                 <div class="button-group">
                     <a href="/pages/admin/rooms.html"
                        class="btn btn-secondary">
-                        Quay lại quản lý phòng chiếu
+                        Quay lại quản lý phòng
                     </a>
                 </div>
+
             </section>
 
         </div>
@@ -56,9 +167,8 @@
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/admin/placeholder.js">
+            src="/js/pages/admin/seats.js">
     </script>
 
 </body>
-
 </html>

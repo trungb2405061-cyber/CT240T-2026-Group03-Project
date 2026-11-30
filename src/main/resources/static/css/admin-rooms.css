@@ -1,0 +1,33 @@
+/* Các nút thao tác trong bảng quản lý phòng và ghế. */
+
+.admin-actions-cell {
+    min-width: 260px;
+}
+
+.admin-actions-cell .btn {
+    margin: 3px;
+}
+
+.admin-status-select {
+    min-width: 145px;
+    max-width: 190px;
+}
+
+.admin-fee-input {
+    min-width: 100px;
+    max-width: 150px;
+}
+
+.admin-table td {
+    vertical-align: middle;
+}
+
+@media (max-width: 680px) {
+    .admin-actions-cell {
+        min-width: 220px;
+    }
+
+    .admin-status-select {
+        min-width: 130px;
+    }
+}

@@ -1,995 +1,583 @@
+
 import { initLayout } from '../components/layout.js'
-import {
-    showStatus,
-    clearStatus
-} from '../components/statusMessage.js'
-import {
-    requireAuth,
-    redirectToLogin
-} from '../auth/authGuard.js'
-import {
-    getShowtimeDetail,
-    getShowtimeSeats
-} from '../api/showtimeApi.js'
-import {
-    createBooking,
-    getMyBookings
-} from '../api/bookingApi.js'
-import {
-    formatDateTime,
-    formatCurrency
-} from '../components/showtimeCard.js'
-import {
-    renderSeatGrid
-} from '../components/seatGrid.js'
-// ========================================
+import { showStatus, clearStatus } from '../components/statusMessage.js'
+import { getSession } from '../auth/auth.js'
+import { requireAuth, redirectToLogin } from '../auth/authGuard.js'
+import { getShowtimeDetail, getShowtimeSeats } from '../api/showtimeApi.js'
+import { createBooking, getMyBookings } from '../api/bookingApi.js'
+import { formatDateTime, formatCurrency } from '../components/showtimeCard.js'
+import { renderSeatGrid } from '../components/seatGrid.js'
+
 // 1. KHỞI TẠO TRANG
-// ========================================
-
 initLayout()
-const pageStatus =document.getElementById('page-status')
-const seatGridContainer =document.getElementById('seat-grid-container')
+const pageStatus = document.getElementById('page-status')
+const seatGridContainer = document.getElementById('seat-grid-container')
 const selectedSeatList = document.getElementById('selected-seat-list')
-const estimatedTotal =document.getElementById('estimated-total')
-const confirmButton =document.getElementById('confirm-booking')
-const reloadButton =document.getElementById('reload-seats')
+const estimatedTotal = document.getElementById('estimated-total')
+const confirmButton = document.getElementById('confirm-booking')
+const reloadButton = document.getElementById('reload-seats')
 const bookingResult = document.getElementById('booking-result')
-// Lấy mã suất chiếu từ URL.
-const params =new URLSearchParams(window.location.search)
-const maSuatChieu =params.get('maSuatChieu')
+const params = new URLSearchParams(window.location.search)
+const maSuatChieu = (params.get('maSuatChieu') || '').trim()
 
-// Danh sách ghế thực tế từ backend.
+// Trạng thái dữ liệu và thao tác trên trang.
 let seatData = []
-
-// Các mã ghế đang được khách hàng chọn.
 let selectedSeatIds = new Set()
-
-// Ngăn gửi nhiều request đặt vé cùng lúc.
 let isSubmitting = false
-
-// Đánh dấu request trước chưa xác định được kết quả.
-// Phải kiểm tra lại trước khi cho phép đặt tiếp.
+let isLoadingSeats = false
+let seatDataFresh = false
+let seatRequestVersion = 0
+let selectionVersion = 0
 let bookingOutcomeUncertain = false
+let bookingResultSessionToken = null
+let activeBookingToken = null
 
+/** Xóa kết quả đặt vé thuộc phiên đăng nhập trước. */
+function clearBookingResult() {
+    bookingResult.replaceChildren()
+    bookingResult.hidden = true
+    bookingResultSessionToken = null
+}
 
-// ========================================
+// Không giữ kết quả đơn đặt vé khi người dùng đổi tài khoản hoặc đăng xuất.
+window.addEventListener('auth:changed', () => {
+    selectionVersion++
+    const session = getSession()
+
+    if (bookingResultSessionToken && session?.accessToken !== bookingResultSessionToken) {
+        clearBookingResult()
+    }
+
+    if (activeBookingToken && session?.accessToken !== activeBookingToken) {
+        selectedSeatIds.clear()
+        seatDataFresh = false
+        bookingOutcomeUncertain = true
+        updateConfirmButton()
+        renderSeats()
+        showStatus(pageStatus, 'info', 'Phiên đăng nhập đã thay đổi trong khi đang đặt vé. Không sử dụng tiếp dữ liệu cũ; hãy tải lại trang sau khi xác minh phiên.')
+    } else {
+        selectedSeatIds.clear()
+        renderSeats()
+    }
+})
+
 // 2. HIỂN THỊ THÔNG TIN SUẤT CHIẾU
-// ========================================
-
 function renderShowtimeInfo(showtime) {
-    document.getElementById('seat-movie-name').textContent =showtime.tenPhim || 'Chưa cập nhật'
-    document.getElementById('seat-showtime-id') .textContent =showtime.maSuatChieu || ''
+    document.getElementById('seat-movie-name').textContent = showtime.tenPhim || 'Chưa cập nhật'
+    document.getElementById('seat-showtime-id').textContent = showtime.maSuatChieu || ''
     document.getElementById('seat-room-name').textContent = showtime.tenPhongChieu || 'Chưa cập nhật'
-    document.getElementById('seat-showtime-time') .textContent = formatDateTime(showtime.thoiGianBatDau)
+    document.getElementById('seat-showtime-time').textContent = formatDateTime(showtime.thoiGianBatDau)
 }
-// ========================================
+
 // 3. CẬP NHẬT NÚT XÁC NHẬN
-// ========================================
 function updateConfirmButton() {
-    confirmButton.disabled =
-        selectedSeatIds.size === 0 ||
-        isSubmitting ||
-        bookingOutcomeUncertain
+    confirmButton.disabled = selectedSeatIds.size === 0 || isSubmitting || isLoadingSeats || !seatDataFresh || bookingOutcomeUncertain
 }
 
-
-// ========================================
-// 4. HIỂN THỊ DANH SÁCH GHẾ VÀ TỔNG TIỀN
-// ========================================
+// 4. HIỂN THỊ DANH SÁCH GHẾ ĐÃ CHỌN VÀ TỔNG TIỀN
 function renderSelectionSummary() {
     selectedSeatList.replaceChildren()
-    const selectedSeats = seatData.filter(
-        seat => selectedSeatIds.has(seat.maGhe)
-    )
-    // Trường hợp chưa chọn ghế.
+    const selectedSeats = seatData.filter(seat => selectedSeatIds.has(seat.maGhe))
+
     if (selectedSeats.length === 0) {
-        const emptyMessage =document.createElement('p')
+        const emptyMessage = document.createElement('p')
         emptyMessage.className = 'muted-text'
-        emptyMessage.textContent ='Bạn chưa chọn ghế nào.'
+        emptyMessage.textContent = 'Bạn chưa chọn ghế nào.'
         selectedSeatList.append(emptyMessage)
     } else {
-        // Hiển thị từng ghế đang chọn.
         selectedSeats.forEach(seat => {
-            const item =document.createElement('span')
+            const item = document.createElement('span')
             item.className = 'selected-seat-item'
-            item.textContent = `${seat.soGhe} - ${seat.loaiGhe} - ` + formatCurrency(seat.giaVeDuKien)
+            item.textContent = `${seat.soGhe} - ${seat.loaiGhe} - ${formatCurrency(seat.giaVeDuKien)}`
             selectedSeatList.append(item)
         })
     }
-    // Tính tổng tiền dự kiến từ giá backend cung cấp.
-    const total = selectedSeats.reduce(
-        (sum, seat) => {
-            return sum + Number(seat.giaVeDuKien)
-        },0
-    )
-    estimatedTotal.textContent =formatCurrency(total)
+
+    const total = selectedSeats.reduce((sum, seat) => sum + Number(seat.giaVeDuKien), 0)
+    estimatedTotal.textContent = formatCurrency(total)
     updateConfirmButton()
 }
 
-// ========================================
 // 5. HIỂN THỊ SƠ ĐỒ GHẾ
-// ========================================
 function renderSeats() {
-    renderSeatGrid(
-        seatGridContainer,
-        seatData,
-        selectedSeatIds,
-        handleSeatToggle
-    )
+    renderSeatGrid(seatGridContainer, seatData, selectedSeatIds, handleSeatToggle)
     renderSelectionSummary()
-    // Không cho thay đổi ghế trong khi đang đặt vé.
-    if (isSubmitting) {
-        seatGridContainer .querySelectorAll('button').forEach(button => {button.disabled = true})
+
+    if (isSubmitting || isLoadingSeats || !seatDataFresh || bookingOutcomeUncertain) {
+        seatGridContainer.querySelectorAll('button').forEach(button => { button.disabled = true })
     }
 }
 
-// ========================================
 // 6. XỬ LÝ CHỌN VÀ BỎ CHỌN GHẾ
-// ========================================
 function handleSeatToggle(seat) {
-    if (isSubmitting || bookingOutcomeUncertain) {
-        return
-    }
-    // Chỉ cho phép chọn ghế còn trống.
-    if (seat.trangThai !== 'TRONG') {
-        return
-    }
-    if (selectedSeatIds.has(seat.maGhe)) {
-        selectedSeatIds.delete(seat.maGhe)
+    if (isSubmitting || isLoadingSeats || !seatDataFresh || bookingOutcomeUncertain) return
+    if (seat.trangThai !== 'TRONG') return
 
-    } else {
-        selectedSeatIds.add(seat.maGhe)
-    }
+    if (selectedSeatIds.has(seat.maGhe)) selectedSeatIds.delete(seat.maGhe)
+    else selectedSeatIds.add(seat.maGhe)
+
     clearStatus(pageStatus)
     renderSeats()
 }
-// ========================================
-// 7. TẢI LẠI THÔNG TIN SUẤT CHIẾU VÀ GHẾ
-// ========================================
-/**
- * Tải lại dữ liệu thực tế từ backend.
- *
- * @param {boolean} preserveSelection
- *        Giữ lại những ghế vẫn còn trống.
- *
- * @returns {Promise<number>}
- *        Số ghế bị loại khỏi danh sách đang chọn.
- */
-async function fetchSeatData(
-    preserveSelection = false
-) {
-    // Lưu danh sách ghế đang chọn trước khi tải.
-    const previousSelection = [...selectedSeatIds]
-    // Gọi API đồng thời.
-    const [showtime, seats] = await Promise.all([
-        getShowtimeDetail(maSuatChieu),
-        getShowtimeSeats(maSuatChieu)
-    ])
-    if (
-        !showtime ||
-        showtime.maSuatChieu !== maSuatChieu
-    ) {
-        throw new Error('Thông tin suất chiếu không hợp lệ.')
-    }
-    if (!Array.isArray(seats)) {
-        throw new Error('Danh sách ghế nhận được không hợp lệ.' )
-    }
-    // Kiểm tra dữ liệu ghế trước khi hiển thị.
-    const validSeats = seats.every(seat => {
-        return (
-            seat &&
-            typeof seat.maGhe === 'string' &&
-            typeof seat.soGhe === 'string' &&
-            ['TRONG', 'DA_DAT'].includes(seat.trangThai) &&
-            Number.isFinite(Number(seat.giaVeDuKien))
-        )
-    })
 
-    if (!validSeats) {
-        throw new Error('Dữ liệu ghế từ máy chủ không đúng cấu trúc.' )
-    }
-    // Cập nhật thông tin suất chiếu.
-    renderShowtimeInfo(showtime)
-    // Cập nhật danh sách ghế.
-    seatData = seats
-    if (preserveSelection) {
-        // Chỉ giữ những ghế còn trống.
-        const availableSeatIds = new Set(
-            seats .filter(seat => seat.trangThai === 'TRONG').map(seat => seat.maGhe) )
-        selectedSeatIds = new Set(
-            previousSelection.filter( maGhe => availableSeatIds.has(maGhe) )
-        )
-    } else {
-        selectedSeatIds.clear()
-    }
+// 7. TẢI LẠI THÔNG TIN SUẤT CHIẾU VÀ GHẾ
+/**
+ * Tải dữ liệu mới từ backend; chỉ giữ lại các ghế vẫn còn trống nếu được yêu cầu.
+ * @param {boolean} preserveSelection Có giữ lại các ghế vẫn còn trống hay không.
+ * @returns {Promise<number>} Số ghế bị loại khỏi danh sách đang chọn.
+ */
+async function fetchSeatData(preserveSelection = false) {
+    const requestVersion = ++seatRequestVersion
+    const previousSelection = [...selectedSeatIds]
+    const selectionVersionAtStart = selectionVersion
+
+    isLoadingSeats = true
+    reloadButton.disabled = true
+    updateConfirmButton()
     renderSeats()
-    // Trả về số ghế không còn trong danh sách chọn.
-    return (previousSelection.length - selectedSeatIds.size)
-}
-// ========================================
-// 8. TẢI SƠ ĐỒ GHẾ LẦN ĐẦU
-// ========================================
-async function loadInitialData() {
-    showStatus(pageStatus,'loading','Đang tải thông tin suất chiếu và sơ đồ ghế...' )
+
     try {
-        await fetchSeatData(false)
-        clearStatus(pageStatus)
+        const [showtime, seats] = await Promise.all([getShowtimeDetail(maSuatChieu), getShowtimeSeats(maSuatChieu)])
+
+        // Bỏ qua response nếu đã có request mới hơn.
+        if (requestVersion !== seatRequestVersion) return 0
+
+        if (!showtime || showtime.maSuatChieu !== maSuatChieu) throw new Error('Thông tin suất chiếu không hợp lệ.')
+        if (!Array.isArray(seats)) throw new Error('Danh sách ghế nhận được không hợp lệ.')
+
+        const validSeats = seats.every(seat => seat && typeof seat.maGhe === 'string' && typeof seat.soGhe === 'string' && ['TRONG', 'DA_DAT'].includes(seat.trangThai) && Number.isFinite(Number(seat.giaVeDuKien)))
+
+        if (!validSeats) throw new Error('Dữ liệu ghế từ máy chủ không đúng cấu trúc.')
+
+        renderShowtimeInfo(showtime)
+        seatData = seats
+
+        if (preserveSelection && selectionVersionAtStart === selectionVersion) {
+            const availableSeatIds = new Set(seats.filter(seat => seat.trangThai === 'TRONG').map(seat => seat.maGhe))
+            selectedSeatIds = new Set(previousSelection.filter(maGhe => availableSeatIds.has(maGhe)))
+        } else {
+            selectedSeatIds.clear()
+        }
+
+        seatDataFresh = true
+        renderSeats()
+        return previousSelection.length - selectedSeatIds.size
 
     } catch (error) {
-        showStatus(pageStatus,'error',error.message || 'Không thể tải thông tin suất chiếu.')
+        // Lỗi của request cũ không được ghi đè trạng thái của request mới.
+        if (requestVersion !== seatRequestVersion) return 0
+
+        seatDataFresh = false
+        renderSeats()
+        throw error
+
+    } finally {
+        if (requestVersion === seatRequestVersion) {
+            isLoadingSeats = false
+            updateConfirmButton()
+            renderSeats()
+            reloadButton.disabled = isSubmitting
+        }
     }
 }
-// ========================================
-// 9. HIỂN THỊ KẾT QUẢ ĐẶT VÉ
-// ========================================
-function showBookingResult(booking) {
+
+// 8. TẢI SƠ ĐỒ GHẾ LẦN ĐẦU
+async function loadInitialData() {
+    showStatus(pageStatus, 'loading', 'Đang tải thông tin suất chiếu và sơ đồ ghế...')
+
+    try {
+        await fetchSeatData(false)
+        if (seatDataFresh && !isLoadingSeats) clearStatus(pageStatus)
+    } catch (error) {
+        showStatus(pageStatus, 'error', error.message || 'Không thể tải thông tin suất chiếu.')
+    }
+}
+
+// 9. KIỂM TRA VÀ HIỂN THỊ KẾT QUẢ ĐẶT VÉ
+function isValidBookingResponse(booking, requestedSeatIds) {
+    if (!booking || typeof booking.maDon !== 'string' || !booking.maDon.trim() || booking.maSuatChieu !== maSuatChieu || typeof booking.ngayTao !== 'string' || !booking.ngayTao || typeof booking.trangThai !== 'string' || !booking.trangThai || !Array.isArray(booking.danhSachVe) || !Number.isFinite(Number(booking.tongTien))) return false
+
+    if (booking.danhSachVe.length !== requestedSeatIds.length) return false
+
+    const returnedSeatIds = new Set(booking.danhSachVe.map(ticket => ticket?.maGhe))
+
+    if (returnedSeatIds.size !== requestedSeatIds.length) return false
+
+    return requestedSeatIds.every(maGhe => returnedSeatIds.has(maGhe)) && booking.danhSachVe.every(ticket => ticket && typeof ticket.maVe === 'string' && typeof ticket.maGhe === 'string' && typeof ticket.trangThai === 'string' && Number.isFinite(Number(ticket.giaVe)))
+}
+
+function showBookingResult(booking, expectedToken) {
+    const activeSession = getSession()
+
+    if (!expectedToken || !activeSession || activeSession.accessToken !== expectedToken) {
+        clearBookingResult()
+        return false
+    }
+
     bookingResult.replaceChildren()
+    bookingResultSessionToken = expectedToken
+
     const heading = document.createElement('h2')
-    heading.textContent ='Đặt vé thành công!'
-    const orderId =document.createElement('p')
-    orderId.textContent =`Mã đơn: ${booking.maDon}`
-    const createDate =document.createElement('p')
+    heading.textContent = 'Đặt vé thành công!'
+
+    const orderId = document.createElement('p')
+    orderId.textContent = `Mã đơn: ${booking.maDon}`
+
+    const createDate = document.createElement('p')
     createDate.textContent = `Ngày tạo: ${formatDateTime(booking.ngayTao)}`
+
     const status = document.createElement('p')
     status.textContent = `Trạng thái đơn: ${booking.trangThai}`
+
     const total = document.createElement('p')
-    total.textContent =`Tổng tiền chính thức: ${formatCurrency(booking.tongTien)}`
-    const ticketHeading =document.createElement('h3')
+    total.textContent = `Tổng tiền chính thức: ${formatCurrency(booking.tongTien)}`
+
+    const ticketHeading = document.createElement('h3')
     ticketHeading.textContent = 'Danh sách vé'
-    const ticketList =document.createElement('ul')
-    ticketList.className ='booking-result-list'
+
+    const ticketList = document.createElement('ul')
+    ticketList.className = 'booking-result-list'
+
     if (Array.isArray(booking.danhSachVe)) {
         booking.danhSachVe.forEach(ticket => {
             const item = document.createElement('li')
-            item.textContent =
-                `Mã vé: ${ticket.maVe} | ` +
-                `Mã ghế: ${ticket.maGhe} | ` +
-                `Giá vé: ${formatCurrency(ticket.giaVe)} | ` +
-                `Trạng thái: ${ticket.trangThai}`
+            item.textContent = `Mã vé: ${ticket.maVe} | Mã ghế: ${ticket.maGhe} | Giá vé: ${formatCurrency(ticket.giaVe)} | Trạng thái: ${ticket.trangThai}`
             ticketList.append(item)
         })
     }
-    // Liên kết đến trang chi tiết đơn của Thành viên 3.
-    const detailLink =document.createElement('a')
-    detailLink.className = 'btn btn-primary'
-    detailLink.textContent ='Xem chi tiết đơn đặt vé'
-	const query = new URLSearchParams()
-	query.set('maDon', booking.maDon)
-	detailLink.href =`/pages/booking-detail.html?${query.toString()}`
-	bookingResult.append(
-	    heading,
-	    orderId,
-	    createDate,
-	    status,
-	    total,
-	    ticketHeading,
-	    ticketList,
-	    detailLink
-	)
-    bookingResult.hidden = false
-    bookingResult.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
-    })
-}
-// ========================================
-// 10. CHỤP DANH SÁCH ĐƠN TRƯỚC KHI ĐẶT VÉ
-// ========================================
 
-/**
- * Lấy danh sách mã đơn hiện có trước khi gửi POST.
- *
- * Dữ liệu này được dùng để đối chiếu khi request bị mất kết nối.
- *
- * Nếu không lấy được lịch sử vì lỗi mạng, vẫn cho phép
- * tiếp tục thao tác đặt vé.
- *
- * @param {string} token Bearer Token
- * @returns {Promise<Set<string> | null>}
- */
+    const detailLink = document.createElement('a')
+    detailLink.className = 'btn btn-primary'
+    detailLink.textContent = 'Xem chi tiết đơn đặt vé'
+
+    const query = new URLSearchParams()
+    query.set('maDon', booking.maDon)
+    detailLink.href = `/pages/booking-detail.html?${query.toString()}`
+
+    bookingResult.append(heading, orderId, createDate, status, total, ticketHeading, ticketList, detailLink)
+
+    // Kiểm tra lại phiên ngay trước khi hiển thị nội dung riêng tư.
+    if (getSession()?.accessToken !== expectedToken) {
+        clearBookingResult()
+        return false
+    }
+
+    bookingResult.hidden = false
+    bookingResult.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return true
+}
+
+// 10. CHỤP DANH SÁCH ĐƠN TRƯỚC KHI ĐẶT VÉ
+/** Lấy các mã đơn hiện có để đối chiếu nếu response POST bị mất. */
 async function captureExistingBookingIds(token) {
     try {
         const history = await getMyBookings(token)
-        if (!Array.isArray(history)) {
-            return null
-        }
-        return new Set( history.map(booking => booking.maDon).filter(Boolean))
+        if (!Array.isArray(history)) return null
+        return new Set(history.map(booking => booking.maDon).filter(Boolean))
     } catch (error) {
-
-        // Phiên không hợp lệ: không tiếp tục thao tác đặt vé.
-        if (
-            error.status === 401 &&
-            error.error === 'UNAUTHENTICATED'
-        ) {
-
-            throw error
-        }
-
-        if (
-            error.status === 403 ||
-            error.error === 'FORBIDDEN'
-        ) {
-
-            throw error
-        }
-
-        // Các lỗi khác không làm thay đổi nghiệp vụ đặt vé.
+        if ((error.status === 401 && error.error === 'UNAUTHENTICATED') || error.status === 403 || error.error === 'FORBIDDEN') throw error
         return null
     }
 }
 
-
-// ========================================
 // 11. ĐỐI CHIẾU ĐƠN KHI REQUEST MẤT KẾT NỐI
-// ========================================
+/** Chỉ nhận diện đơn mới nếu khớp chính xác suất chiếu và toàn bộ ghế đã gửi. */
+function findNewMatchingBooking(history, previousBookingIds, requestedSeatIds) {
+    if (!(previousBookingIds instanceof Set) || !Array.isArray(history) || requestedSeatIds.length === 0) return null
 
-/**
- * Kiểm tra xem có đơn mới nào khớp với request vừa gửi không.
- *
- * Chỉ xác nhận đơn nếu:
- * - Có thể lấy lịch sử trước khi POST.
- * - Mã đơn chưa xuất hiện trong lịch sử trước đó.
- * - Suất chiếu trùng khớp.
- * - Danh sách ghế trùng khớp hoàn toàn.
- * - Trạng thái đơn phù hợp.
- */
-function findNewMatchingBooking(
-    history,
-    previousBookingIds,
-    requestedSeatIds
-) {
-
-    if (
-        !(previousBookingIds instanceof Set) ||
-        !Array.isArray(history)
-    ) {
-
-        return null
-    }
-
-    const requestedSet =
-        new Set(requestedSeatIds)
+    const requestedSet = new Set(requestedSeatIds)
+    if (requestedSet.size !== requestedSeatIds.length) return null
 
     const matches = history.filter(booking => {
+        if (!booking.maDon || previousBookingIds.has(booking.maDon) || booking.maSuatChieu !== maSuatChieu || booking.trangThai !== 'CHUA_THANH_TOAN' || !Array.isArray(booking.danhSachVe)) return false
 
-        if (
-            !booking.maDon ||
-            previousBookingIds.has(booking.maDon) ||
-            booking.maSuatChieu !== maSuatChieu ||
-            booking.trangThai !== 'CHUA_THANH_TOAN' ||
-            !Array.isArray(booking.danhSachVe)
-        ) {
-
-            return false
-        }
-
-        const returnedSeatIds = new Set(
-
-            booking.danhSachVe.map(
-                ticket => ticket.maGhe
-            )
-        )
-
-        return (
-
-            returnedSeatIds.size === requestedSet.size &&
-
-            [...requestedSet].every(
-                maGhe => returnedSeatIds.has(maGhe)
-            )
-        )
+        const returnedSeatIds = new Set(booking.danhSachVe.map(ticket => ticket.maGhe))
+        return returnedSeatIds.size === requestedSet.size && [...requestedSet].every(maGhe => returnedSeatIds.has(maGhe))
     })
 
-    // Chỉ chấp nhận khi tìm được đúng một đơn mới phù hợp.
-    return matches.length === 1
-        ? matches[0]
-        : null
+    return matches.length === 1 ? matches[0] : null
 }
 
-
-/**
- * Xử lý khi không xác định được kết quả POST.
- *
- * Không tự động gửi lại request.
- */
-async function recoverUncertainBooking(
-    requestedSeatIds,
-    token,
-    previousBookingIds
-) {
+/** Đối chiếu lịch sử khi không xác định được backend đã xử lý POST hay chưa; tuyệt đối không gửi lại POST. */
+async function recoverUncertainBooking(requestedSeatIds, token, previousBookingIds) {
+    bookingOutcomeUncertain = true
+    updateConfirmButton()
 
     let history = null
 
-    // 1. Kiểm tra lịch sử đặt vé hiện tại.
     try {
-
-        history =
-            await getMyBookings(token)
-
-        if (!Array.isArray(history)) {
-            history = null
-        }
-
+        history = await getMyBookings(token)
+        if (!Array.isArray(history)) history = null
     } catch (error) {
-
-        if (
-            error.status === 401 &&
-            error.error === 'UNAUTHENTICATED'
-        ) {
-
+        if (error.status === 401 && error.error === 'UNAUTHENTICATED') {
             redirectToLogin('session-expired')
-
             return
         }
     }
 
-    // 2. Tìm đơn mới khớp với request vừa gửi.
-    const matchedBooking = findNewMatchingBooking(
-        history,
-        previousBookingIds,
-        requestedSeatIds
-    )
+    if (getSession()?.accessToken !== token) {
+        clearBookingResult()
+        showStatus(pageStatus, 'error', 'Phiên đăng nhập đã thay đổi trong khi đặt vé nên không thể xác minh kết quả bằng tài khoản hiện tại. Vui lòng tải lại trang và kiểm tra trạng thái ghế trước khi tiếp tục.')
+        return
+    }
 
-    // 3. Nếu tìm thấy đúng một đơn mới.
+    const matchedBooking = findNewMatchingBooking(history, previousBookingIds, requestedSeatIds)
+
     if (matchedBooking) {
+        if (!showBookingResult(matchedBooking, token)) return
 
+        activeBookingToken = null
         selectedSeatIds.clear()
-
         bookingOutcomeUncertain = false
+        showStatus(pageStatus, 'success', 'Đã xác nhận đơn đặt vé trong lịch sử.')
 
-        showBookingResult(matchedBooking)
-
-        showStatus(
-            pageStatus,
-            'success',
-            'Đã xác nhận đơn đặt vé trong lịch sử.'
-        )
-
-        // Tải lại sơ đồ ghế sau khi xác nhận.
         try {
-
             await fetchSeatData(false)
-
         } catch {
-            // Không làm mất kết quả đặt vé đã xác nhận.
+            showStatus(pageStatus, 'success', 'Đã xác nhận đơn đặt vé nhưng chưa thể tải lại sơ đồ ghế.')
         }
 
         return
     }
 
-    // 4. Không thể xác nhận đơn: tải lại trạng thái ghế.
     let removedCount = 0
+    let seatReloadFailed = false
 
     try {
-
-        removedCount =
-            await fetchSeatData(true)
-
+        removedCount = await fetchSeatData(true)
     } catch {
-        // Giữ lại thông tin ghế hiện tại nếu API không phản hồi.
+        seatReloadFailed = true
     }
 
-    // 5. Đánh dấu chưa xác định được kết quả.
-    // Không cho gửi POST tiếp ngay lập tức.
     bookingOutcomeUncertain = true
-
     updateConfirmButton()
 
     let message
 
-    if (history === null) {
+    if (history === null) message = 'Không thể kiểm tra lịch sử đặt vé. Chưa xác định được request trước đó đã thành công hay chưa.'
+    else if (previousBookingIds === null) message = 'Đã tải lịch sử nhưng không có dữ liệu đối chiếu trước request. Chưa thể xác nhận kết quả đặt vé.'
+    else message = 'Không tìm thấy đơn mới khớp với yêu cầu vừa gửi. Chưa thể kết luận thao tác đặt vé thất bại.'
 
-        message =
-            'Không thể kiểm tra lịch sử đặt vé. ' +
-            'Chưa xác định được request trước đó đã thành công hay chưa.'
+    if (removedCount > 0) message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
+    if (seatReloadFailed) message += ' Không thể tải lại sơ đồ ghế.'
 
-    } else if (previousBookingIds === null) {
-
-        message =
-            'Đã tải lịch sử nhưng không có dữ liệu đối chiếu trước request. ' +
-            'Chưa thể xác nhận kết quả đặt vé.'
-
-    } else {
-
-        message =
-            'Không tìm thấy đơn mới khớp với yêu cầu vừa gửi. ' +
-            'Chưa thể kết luận thao tác đặt vé thất bại.'
-    }
-
-    if (removedCount > 0) {
-
-        message +=
-            ` Đã loại bỏ ${removedCount} ghế không còn trống.`
-    }
-
-    message +=
-        ' Vui lòng kiểm tra lại lịch sử và tải lại sơ đồ ghế ' +
-        'trước khi thực hiện thao tác tiếp theo.'
-
-    showStatus(
-        pageStatus,
-        'error',
-        message
-    )
+    message += ' Vui lòng kiểm tra lịch sử đặt vé; không thực hiện gửi lại yêu cầu khi kết quả vẫn chưa xác định.'
+    showStatus(pageStatus, 'error', message)
 }
 
-
-// ========================================
 // 12. XỬ LÝ TRANH CHẤP GHẾ
-// ========================================
-
-/**
- * Xử lý khi một hoặc nhiều ghế vừa được người khác đặt.
- */
 async function handleSeatUnavailable(error) {
-
-    let removedCount = 0
+    const initialMessage = error.message || 'Một hoặc nhiều ghế vừa được khách hàng khác đặt.'
+    showStatus(pageStatus, 'error', `${initialMessage} Đang cập nhật lại sơ đồ ghế.`)
 
     try {
-
-        // Tải lại dữ liệu và giữ các ghế vẫn còn trống.
-        removedCount =
-            await fetchSeatData(true)
-
+        const removedCount = await fetchSeatData(true)
+        let message = `${initialMessage} Sơ đồ ghế đã được cập nhật.`
+        if (removedCount > 0) message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
+        showStatus(pageStatus, 'error', message)
     } catch (reloadError) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            'Ghế đã bị thay đổi nhưng không thể tải lại sơ đồ: ' +
-            reloadError.message
-        )
-
-        return
+        showStatus(pageStatus, 'error', `${initialMessage} Tuy nhiên, không thể tải lại sơ đồ ghế: ${reloadError.message} Vui lòng tải lại sơ đồ trước khi tiếp tục.`)
+		pageStatus.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
-
-    let message =
-        error.message ||
-        'Một hoặc nhiều ghế vừa được khách hàng khác đặt.'
-
-    message +=
-        ' Sơ đồ ghế đã được cập nhật.'
-
-    if (removedCount > 0) {
-
-        message +=
-            ` Đã loại bỏ ${removedCount} ghế không còn trống.`
-    }
-
-    showStatus(
-        pageStatus,
-        'error',
-        message
-    )
 }
 
-
-// ========================================
 // 13. XỬ LÝ CÁC LỖI ĐẶT VÉ
-// ========================================
-
 function handleBookingError(error) {
-
-    // Token bị backend từ chối.
-    if (
-        error.status === 401 &&
-        error.error === 'UNAUTHENTICATED'
-    ) {
-
+    if (error.status === 401 && error.error === 'UNAUTHENTICATED') {
         redirectToLogin('session-expired')
-
         return
     }
 
-    // Không đủ quyền.
-    if (
-        error.status === 403 ||
-        error.error === 'FORBIDDEN'
-    ) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            'Bạn không có quyền thực hiện thao tác đặt vé.'
-        )
-
+    if (error.status === 403 || error.error === 'FORBIDDEN') {
+        showStatus(pageStatus, 'error', 'Bạn không có quyền thực hiện thao tác đặt vé.')
         return
     }
 
-    // Suất chiếu không còn đủ điều kiện đặt vé.
-    if (
-        error.error === 'BOOKING_NOT_ALLOWED'
-    ) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            error.message ||
-            'Suất chiếu không còn đủ điều kiện đặt vé.'
-        )
-
+    if (error.error === 'BOOKING_NOT_ALLOWED') {
+        showStatus(pageStatus, 'error', error.message || 'Suất chiếu không còn đủ điều kiện đặt vé.')
         return
     }
 
-    // Dữ liệu đầu vào không hợp lệ.
-    if (
-        error.status === 400 ||
-        error.error === 'INVALID_PARAMETER'
-    ) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            error.message ||
-            'Thông tin đặt vé không hợp lệ.'
-        )
-
+    if (error.status === 400 || error.error === 'INVALID_PARAMETER') {
+        showStatus(pageStatus, 'error', error.message || 'Thông tin đặt vé không hợp lệ.')
         return
     }
 
-    // Không tìm thấy dữ liệu.
-    if (
-        error.status === 404 ||
-        error.error === 'NOT_FOUND'
-    ) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            error.message ||
-            'Không tìm thấy suất chiếu hoặc ghế.'
-        )
-
+    if (error.status === 404 || error.error === 'NOT_FOUND') {
+        showStatus(pageStatus, 'error', error.message || 'Không tìm thấy suất chiếu hoặc ghế.')
         return
     }
 
-    // Lỗi dữ liệu trùng.
-    if (
-        error.error === 'DUPLICATE_RESOURCE'
-    ) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            error.message ||
-            'Thông tin đặt vé bị trùng.'
-        )
-
+    if (error.error === 'DUPLICATE_RESOURCE') {
+        showStatus(pageStatus, 'error', error.message || 'Thông tin đặt vé bị trùng.')
         return
     }
 
-    // Lỗi hệ thống hoặc lỗi khác.
-    showStatus(
-        pageStatus,
-        'error',
-        error.message ||
-        'Đặt vé không thành công.'
-    )
+    showStatus(pageStatus, 'error', error.message || 'Đặt vé không thành công.')
 }
 
-
-// ========================================
 // 14. XỬ LÝ XÁC NHẬN ĐẶT VÉ
-// ========================================
-
 async function handleConfirmBooking() {
+    if (isSubmitting || isLoadingSeats || !seatDataFresh || bookingOutcomeUncertain) return
 
-    // 1. Lấy danh sách ghế đang chọn.
     const selectedIds = [...selectedSeatIds]
 
     if (selectedIds.length === 0) {
-
-        showStatus(
-            pageStatus,
-            'info',
-            'Vui lòng chọn ít nhất một ghế.'
-        )
-
+        showStatus(pageStatus, 'info', 'Vui lòng chọn ít nhất một ghế.')
         return
     }
 
-    // 2. Kiểm tra mã ghế trùng lặp.
     const uniqueIds = new Set(selectedIds)
 
     if (uniqueIds.size !== selectedIds.length) {
-
-        showStatus(
-            pageStatus,
-            'error',
-            'Danh sách ghế có mã bị trùng.'
-        )
-
+        showStatus(pageStatus, 'error', 'Danh sách ghế có mã bị trùng.')
         return
     }
 
-    // 3. Không cho gửi đồng thời hoặc gửi lại khi chưa rõ kết quả.
-    if (
-        isSubmitting ||
-        bookingOutcomeUncertain
-    ) {
-
-        return
-    }
-
-    // 4. Đánh dấu đang gửi request.
     isSubmitting = true
-
     confirmButton.disabled = true
     reloadButton.disabled = true
-
     renderSeats()
 
-    // Khai báo ngoài try để có thể sử dụng trong catch.
     let accessToken = null
-
-    // Lưu danh sách mã đơn có trước request.
     let previousBookingIds = null
+    let bookingRequestStarted = false
 
     try {
-
-        // 5. Xác thực và kiểm tra quyền khách hàng.
-        const session =
-            await requireAuth(['KHACH_HANG'])
-
-        if (!session) {
-            return
-        }
+        const session = await requireAuth(['KHACH_HANG'])
+        if (!session) return
 
         accessToken = session.accessToken
 
-        // 6. Chụp lịch sử trước khi POST để có thể
-        // phân biệt đơn mới và đơn cũ nếu mất kết nối.
         try {
-
-            previousBookingIds =
-                await captureExistingBookingIds(accessToken)
-
+            previousBookingIds = await captureExistingBookingIds(accessToken)
         } catch (error) {
-
             handleBookingError(error)
-
             return
         }
 
-        // 7. Kiểm tra lại danh sách ghế hiện đang chọn.
-        const seatIdsToBook =
-            [...selectedSeatIds]
+        const seatIdsToBook = [...selectedSeatIds]
+        if (seatIdsToBook.length === 0) return
 
-        if (seatIdsToBook.length === 0) {
-            return
-        }
-
-        // 8. Kiểm tra những ghế này vẫn còn trống theo dữ liệu mới nhất.
-        const availableSeatIds = new Set(
-
-            seatData
-                .filter(seat => seat.trangThai === 'TRONG')
-                .map(seat => seat.maGhe)
-        )
-
-        const allSeatsAvailable =
-            seatIdsToBook.every(
-                maGhe => availableSeatIds.has(maGhe)
-            )
+        const availableSeatIds = new Set(seatData.filter(seat => seat.trangThai === 'TRONG').map(seat => seat.maGhe))
+        const allSeatsAvailable = seatIdsToBook.every(maGhe => availableSeatIds.has(maGhe))
 
         if (!allSeatsAvailable) {
-
-            showStatus(
-                pageStatus,
-                'error',
-                'Một hoặc nhiều ghế không còn trống. Vui lòng tải lại sơ đồ.'
-            )
-
+            showStatus(pageStatus, 'error', 'Một hoặc nhiều ghế không còn trống. Vui lòng tải lại sơ đồ.')
             await fetchSeatData(true)
-
             return
         }
 
-        // 9. Gửi POST Request đến backend.
-        // Chỉ gửi maSuatChieu và danhSachMaGhe.
-        const booking = await createBooking(
-            maSuatChieu,
-            seatIdsToBook,
-            accessToken
-        )
+        // Không gửi POST bằng token của phiên đã bị thay đổi.
+        const tokenAtPostStart = getSession()?.accessToken
 
-        // 10. Kiểm tra BookingResponse.
-        if (
-            !booking ||
-            !booking.maDon ||
-            !Array.isArray(booking.danhSachVe)
-        ) {
+        if (!tokenAtPostStart || tokenAtPostStart !== accessToken) {
+            clearBookingResult()
+            showStatus(pageStatus, 'error', 'Phiên đăng nhập đã thay đổi. Vui lòng xác minh lại trước khi đặt vé.')
+            return
+        }
 
-            const invalidResponseError =
-                new Error(
-                    'Máy chủ trả về thông tin đơn đặt vé không hợp lệ.'
-                )
+        bookingRequestStarted = true
+        activeBookingToken = tokenAtPostStart
 
-            invalidResponseError.code =
-                'BOOKING_RESPONSE_INVALID'
+        const booking = await createBooking(maSuatChieu, seatIdsToBook, tokenAtPostStart)
 
+        // Một response thiếu hoặc sai dữ liệu không chứng minh rằng backend chưa tạo đơn.
+        if (!isValidBookingResponse(booking, seatIdsToBook)) {
+            const invalidResponseError = new Error('Máy chủ trả về thông tin đơn đặt vé không hợp lệ.')
+            invalidResponseError.code = 'BOOKING_RESPONSE_INVALID'
             throw invalidResponseError
         }
 
-        // 11. Backend đã xác nhận tạo đơn thành công.
-        selectedSeatIds.clear()
+        if (getSession()?.accessToken !== tokenAtPostStart) {
+            clearBookingResult()
+            activeBookingToken = null
+            bookingOutcomeUncertain = false
+            seatDataFresh = false
+            selectedSeatIds.clear()
+            showStatus(pageStatus, 'info', 'Phiên đăng nhập đã thay đổi. Không hiển thị kết quả thuộc phiên cũ.')
 
+            try {
+                await fetchSeatData(false)
+            } catch {
+                // Không hiển thị đơn cũ; sơ đồ sẽ tiếp tục bị khóa nếu chưa tải được.
+            }
+
+            return
+        }
+
+        activeBookingToken = null
+        selectedSeatIds.clear()
         bookingOutcomeUncertain = false
 
-        showBookingResult(booking)
+        if (!showBookingResult(booking, tokenAtPostStart)) {
+            clearBookingResult()
+            return
+        }
 
-        showStatus(
-            pageStatus,
-            'success',
-            'Đặt vé thành công.'
-        )
+        showStatus(pageStatus, 'success', 'Đặt vé thành công.')
 
-        // 12. Tải lại ghế sau khi backend đã đặt vé.
         try {
-
             await fetchSeatData(false)
-
         } catch {
-
-            showStatus(
-                pageStatus,
-                'success',
-                'Đặt vé thành công nhưng chưa thể tải lại sơ đồ ghế.'
-            )
+            showStatus(pageStatus, 'success', 'Đặt vé thành công nhưng chưa thể tải lại sơ đồ ghế.')
         }
 
     } catch (error) {
-
-        // 13. Ghế vừa bị khách hàng khác đặt.
-        if (
-            error.error === 'SEAT_UNAVAILABLE'
-        ) {
-
+        if (error.error === 'SEAT_UNAVAILABLE') {
+            activeBookingToken = null
+            bookingOutcomeUncertain = false
             await handleSeatUnavailable(error)
-
-        // 14. Mất kết nối hoặc phản hồi JSON không hợp lệ.
-        // Không tự động gửi lại POST.
-        } else if (
-            (
-                error.status === 0 &&
-                error.error === 'NETWORK_ERROR'
-            ) ||
-            error.code === 'BOOKING_RESPONSE_INVALID'
-        ) {
-
-            if (!accessToken) {
-
-                showStatus(
-                    pageStatus,
-                    'error',
-                    'Không thể xác định phiên đăng nhập.'
-                )
-
-            } else {
-
-                await recoverUncertainBooking(
-                    selectedIds,
-                    accessToken,
-                    previousBookingIds
-                )
-            }
-
+        } else if (bookingRequestStarted && ((error.status === 0 && error.error === 'NETWORK_ERROR') || error.error === 'INVALID_RESPONSE' || error.code === 'BOOKING_RESPONSE_INVALID')) {
+            if (!accessToken) showStatus(pageStatus, 'error', 'Không thể xác định phiên đăng nhập.')
+            else await recoverUncertainBooking(selectedIds, accessToken, previousBookingIds)
         } else {
-
-            // 15. Các lỗi nghiệp vụ và lỗi HTTP còn lại.
+            activeBookingToken = null
+            bookingOutcomeUncertain = false
             handleBookingError(error)
         }
-
     } finally {
-
-        // 16. Khôi phục trạng thái nút bấm.
+        activeBookingToken = null
         isSubmitting = false
-
-        confirmButton.disabled =
-            selectedSeatIds.size === 0 ||
-            bookingOutcomeUncertain
-
-        reloadButton.disabled = false
-
+        updateConfirmButton()
+        reloadButton.disabled = isLoadingSeats
         renderSeats()
     }
 }
 
-
-// ========================================
 // 15. SỰ KIỆN TẢI LẠI SƠ ĐỒ GHẾ
-// ========================================
+reloadButton.addEventListener('click', async () => {
+    if (isSubmitting || isLoadingSeats) return
 
-reloadButton.addEventListener(
-    'click',
-    async () => {
+    reloadButton.disabled = true
+    showStatus(pageStatus, 'loading', 'Đang cập nhật sơ đồ ghế...')
 
-        if (isSubmitting) {
-            return
+    try {
+        const removedCount = await fetchSeatData(true)
+        let message = 'Đã cập nhật tình trạng ghế.'
+
+        if (removedCount > 0) message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
+
+        if (bookingOutcomeUncertain) {
+            message += ' Tuy nhiên, kết quả của request đặt vé trước đó vẫn chưa được xác định. Tải lại sơ đồ ghế không đồng nghĩa với việc request trước đó đã thất bại.'
         }
 
-        reloadButton.disabled = true
-
-        showStatus(
-            pageStatus,
-            'loading',
-            'Đang cập nhật sơ đồ ghế...'
-        )
-
-        try {
-
-            // Tải lại ghế và giữ những ghế vẫn còn trống.
-            const removedCount =
-                await fetchSeatData(true)
-
-            // Chỉ sau khi tải dữ liệu thành công,
-            // mới cho phép người dùng tiếp tục thao tác.
-            bookingOutcomeUncertain = false
-
-            updateConfirmButton()
-
-            let message =
-                'Đã cập nhật tình trạng ghế.'
-
-            if (removedCount > 0) {
-
-                message +=
-                    ` Đã loại bỏ ${removedCount} ghế không còn trống.`
-            }
-
-            showStatus(
-                pageStatus,
-                'success',
-                message +
-                ' Hãy kiểm tra lại trước khi xác nhận đặt vé.'
-            )
-
-        } catch (error) {
-
-            showStatus(
-                pageStatus,
-                'error',
-                error.message ||
-                'Không thể tải lại sơ đồ ghế.'
-            )
-
-        } finally {
-
-            reloadButton.disabled = false
-        }
+        showStatus(pageStatus, bookingOutcomeUncertain ? 'error' : 'success', message)
+    } catch (error) {
+        showStatus(pageStatus, 'error', `Không thể tải lại sơ đồ ghế: ${error.message}`)
+    } finally {
+        reloadButton.disabled = isSubmitting || isLoadingSeats
     }
-)
+})
 
-
-// ========================================
 // 16. SỰ KIỆN XÁC NHẬN ĐẶT VÉ
-// ========================================
+confirmButton.addEventListener('click', handleConfirmBooking)
 
-confirmButton.addEventListener(
-    'click',
-    handleConfirmBooking
-)
-
-
-// ========================================
 // 17. KHỞI TẠO TRANG
-// ========================================
-
-if (
-    !maSuatChieu ||
-    maSuatChieu.trim() === ''
-) {
-
-    showStatus(
-        pageStatus,
-        'error',
-        'Thiếu mã suất chiếu trong đường dẫn.'
-    )
-
+if (!maSuatChieu) {
+    showStatus(pageStatus, 'error', 'Thiếu mã suất chiếu trong đường dẫn.')
     confirmButton.disabled = true
     reloadButton.disabled = true
-
 } else {
-
     loadInitialData()
 }
