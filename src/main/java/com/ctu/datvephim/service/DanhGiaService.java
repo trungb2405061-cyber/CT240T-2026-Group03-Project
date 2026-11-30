@@ -117,7 +117,8 @@ public class DanhGiaService {
             		if(!daXoa)
             			loiGoc.addSuppressed(new IllegalStateException("Không thể hoàn tác: đánh giá vừa tạo không còn trong Repository!"));
             } catch (RuntimeException loiHoanTac) {
-            		loiGoc.addSuppressed(loiHoanTac);
+                if (loiHoanTac != loiGoc) 
+                    loiGoc.addSuppressed(loiHoanTac);      
             }
             throw loiGoc;
         }
@@ -242,7 +243,7 @@ public synchronized void capNhatDanhGia(
         DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
 
         if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
-            throw new ReviewNotAllowedException("Khách hàng không có quyền xóa đánh giá này!");        
+            throw new ReviewOwnershipException("Khách hàng không có quyền xóa đánh giá này!");        
         
         Phim phim = Objects.requireNonNull(danhGia.getPhim(), "Đánh giá không được thiếu thông tin phim!");
         boolean daXoa = danhGiaRepository.deleteById(maHopLe);
@@ -256,7 +257,8 @@ public synchronized void capNhatDanhGia(
             try {
                 danhGiaRepository.save(maHopLe, danhGia);
             } catch (DuplicateKeyException | RuntimeException loiHoanTac) {
-                loiGoc.addSuppressed(loiHoanTac);
+                if (loiHoanTac != loiGoc) 
+                    loiGoc.addSuppressed(loiHoanTac);              
             }
             throw loiGoc;
         }
