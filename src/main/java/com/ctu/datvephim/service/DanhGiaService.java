@@ -8,6 +8,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 import com.ctu.datvephim.exception.BookingNotAllowedException;
+import com.ctu.datvephim.exception.ReviewNotAllowedException;
+import com.ctu.datvephim.exception.ReviewOwnershipException;
 import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.model.DanhGiaPhim;
@@ -80,7 +82,7 @@ public class DanhGiaService {
      * @return đánh giá vừa tạo
      * @throws EntityNotFoundException nếu không tìm thấy phim
      * @throws DuplicateKeyException nếu khách hàng đã đánh giá phim
-     * @throws BookingNotAllowedException nếu tài khoản không hoạt động
+     * @throws ReviewNotAllowedException nếu tài khoản không hoạt động
      * @throws IllegalArgumentException nếu dữ liệu đầu vào không hợp lệ
      * @throws NullPointerException nếu khách hàng là null
      */
@@ -88,7 +90,7 @@ public class DanhGiaService {
     			throws EntityNotFoundException, DuplicateKeyException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong()) 
-            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");   
+            throw new ReviewNotAllowedException("Tài khoản khách hàng không hoạt động!");   
         
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maPhim, "Mã phim");
         Phim phim = phimRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy phim: " + maHopLe));
@@ -141,7 +143,7 @@ public class DanhGiaService {
      * @param diem điểm đánh giá mới
      * @param noiDung nội dung đánh giá mới
      * @throws EntityNotFoundException nếu không tìm thấy đánh giá
-     * @throws BookingNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không có quyền sửa
+     * @throws ReviewNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không có quyền sửa
      * @throws IllegalArgumentException nếu dữ liệu đầu vào không hợp lệ
      * @throws NullPointerException nếu khách hàng là null hoặc đánh giá không liên kết với phim
      */
@@ -153,13 +155,10 @@ public synchronized void capNhatDanhGia(
         String noiDung)
         throws EntityNotFoundException, BookingNotAllowedException {
 
-    Objects.requireNonNull(
-            khachHang, "Khách hàng không được null!");
+    Objects.requireNonNull(khachHang, "Khách hàng không được null!");
 
-    if (!khachHang.isTaiKhoanHoatDong()) {
-        throw new BookingNotAllowedException(
-                "Tài khoản khách hàng không hoạt động!");
-    }
+    if (!khachHang.isTaiKhoanHoatDong()) 
+        throw new ReviewNotAllowedException("Tài khoản khách hàng không hoạt động!");
 
     String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(
             maDanhGia, "Mã đánh giá");
@@ -168,13 +167,9 @@ public synchronized void capNhatDanhGia(
             .orElseThrow(() -> new EntityNotFoundException(
                     "Không tìm thấy đánh giá: " + maHopLe));
 
-    if (danhGia.getKhachHang() == null
-            || !danhGia.getKhachHang().getId()
-                    .equals(khachHang.getId())) {
-
-        throw new BookingNotAllowedException(
-                "Khách hàng không có quyền sửa đánh giá này!");
-    }
+    if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
+        throw new ReviewOwnershipException("Khách hàng không có quyền sửa đánh giá này!");
+    
 
     Phim phim = Objects.requireNonNull(
             danhGia.getPhim(),
@@ -234,20 +229,20 @@ public synchronized void capNhatDanhGia(
      * @param maDanhGia mã đánh giá cần xóa
      * @param khachHang khách hàng yêu cầu xóa
      * @throws EntityNotFoundException nếu không tìm thấy đánh giá hoặc không thể cập nhật thống kê phim
-     * @throws BookingNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không sở hữu đánh giá
+     * @throws ReviewNotAllowedException nếu tài khoản không hoạt động hoặc khách hàng không sở hữu đánh giá
      * @throws NullPointerException nếu khách hàng là null hoặc đánh giá không liên kết với phim
      * @throws IllegalArgumentException nếu mã đánh giá không hợp lệ
      */
     public synchronized void xoaDanhGia(String maDanhGia, KhachHang khachHang) throws EntityNotFoundException, BookingNotAllowedException {
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
         if (!khachHang.isTaiKhoanHoatDong()) 
-            throw new BookingNotAllowedException("Tài khoản khách hàng không hoạt động!");       
+            throw new ReviewNotAllowedException("Tài khoản khách hàng không hoạt động!");       
 
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDanhGia, "Mã đánh giá");
         DanhGiaPhim danhGia = danhGiaRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đánh giá: " + maHopLe));
 
         if (danhGia.getKhachHang() == null || !danhGia.getKhachHang().getId().equals(khachHang.getId())) 
-            throw new BookingNotAllowedException("Khách hàng không có quyền xóa đánh giá này!");        
+            throw new ReviewNotAllowedException("Khách hàng không có quyền xóa đánh giá này!");        
         
         Phim phim = Objects.requireNonNull(danhGia.getPhim(), "Đánh giá không được thiếu thông tin phim!");
         boolean daXoa = danhGiaRepository.deleteById(maHopLe);
@@ -363,7 +358,7 @@ public synchronized void capNhatDanhGia(
      * 
      * @param khachHang khách hàng cần kiểm tra
      * @param maPhim mã phim cần đánh giá
-     * @throws BookingNotAllowedException nếu không tìm thấy vé đáp ứng đầy đủ điều kiện
+     * @throws ReviewNotAllowedException nếu không tìm thấy vé đáp ứng đầy đủ điều kiện
      */
     private void kiemTraKhachHangDuDieuKienDanhGia(KhachHang khachHang, String maPhim) throws BookingNotAllowedException {
         LocalDateTime thoiDiemHienTai = LocalDateTime.now();
@@ -378,6 +373,6 @@ public synchronized void capNhatDanhGia(
         }).isEmpty();
 
         if (!coVeHopLe) 
-            throw new BookingNotAllowedException("Khách hàng phải có vé chưa bị hủy của phim và suất chiếu đã kết thúc mới được đánh giá!");
+            throw new ReviewNotAllowedException("Khách hàng phải có vé chưa bị hủy của phim và suất chiếu đã kết thúc mới được đánh giá!");
     }
 }
