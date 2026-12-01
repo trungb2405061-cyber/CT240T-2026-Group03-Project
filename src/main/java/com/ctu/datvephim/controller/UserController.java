@@ -92,7 +92,8 @@ public class UserController {
     }
 
     /**
-     * Đổi mật khẩu cho tài khoản đang đăng nhập và thu hồi toàn bộ Bearer Token hiện có.
+     * /**
+     * Đổi mật khẩu cho tài khoản hiện tại và vô hiệu hóa các token thuộc phiên bản xác thực trước khi đổi mật khẩu.
      *
      * @param request mật khẩu cũ và mật khẩu mới
      * @return HTTP 204 No Content

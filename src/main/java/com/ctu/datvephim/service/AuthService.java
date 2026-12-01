@@ -272,9 +272,9 @@ public class AuthService {
      * - Mật khẩu mới có ít nhất 8 ký tự và khác mật khẩu hiện tại.
      *
      * Hậu điều kiện:
-     * - Nếu thành công, mật khẩu mới được băm và cập nhật vào Repository theo mã người dùng.
-     * - Mật khẩu gốc không được lưu vào đối tượng hoặc Repository.
-     * - Nếu Repository không cập nhật được, giá trị hash cũ được khôi phục trên đối tượng trong phạm vi có thể và ngoại lệ được ném lại.
+     * - Repository được kiểm tra cập nhật trước khi thay đổi hash và phiên bản xác thực.
+     * - Nếu Repository phát sinh lỗi, hash và phiên bản xác thực cũ được giữ nguyên.
+     * - Khi đổi mật khẩu thành công, các token thuộc phiên bản xác thực cũ mất hiệu lực.
      *
      * @param email email của tài khoản cần đổi mật khẩu
      * @param matKhauCu mật khẩu hiện tại

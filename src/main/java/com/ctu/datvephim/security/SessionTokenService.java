@@ -20,13 +20,13 @@ import com.ctu.datvephim.exception.AuthenticationException;
 import com.ctu.datvephim.service.AuthService.KetQuaXacThuc;
 
 /**
- * Dịch vụ quản lý phiên đăng nhập bằng Bearer Token ngẫu nhiên lưu trong bộ nhớ.
+ * Quản lý phiên đăng nhập bằng Bearer Token ngẫu nhiên lưu trong bộ nhớ.
  *
- * Quy ước bảo mật:
- * - Sinh token ngẫu nhiên 32 byte bằng {@link SecureRandom} (mã hóa Base64 URL-safe), không phải JWT.
- * - Chỉ lưu giá trị băm SHA-256 của token làm khóa trong {@link ConcurrentHashMap}, không lưu token gốc.
- * - Mỗi phiên chỉ lưu mã tài khoản và thời điểm hết hạn (mặc định 2 giờ = 7200 giây), không lưu mật khẩu.
- * - Tự động dọn dẹp phiên hết hạn khi tạo phiên mới và thu hồi sạch phiên của tài khoản bị khóa/xóa.
+ * Token được sinh bằng SecureRandom và chỉ lưu giá trị băm SHA-256.
+ * Mỗi phiên chứa mã tài khoản, phiên bản xác thực và thời điểm hết hạn.
+ * Token chỉ hợp lệ khi tài khoản còn hoạt động và phiên bản xác thực khớp.
+ * Phiên hết hạn được dọn khi cấp token mới hoặc khi được kiểm tra.
+ * Thay đổi mật khẩu hoặc trạng thái tài khoản làm mất hiệu lực các phiên cũ.
  */
 public class SessionTokenService {
 
