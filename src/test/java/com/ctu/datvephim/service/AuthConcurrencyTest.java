@@ -8,6 +8,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +21,7 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.NguoiDung;
+import com.ctu.datvephim.model.TrangThaiTaiKhoan;
 import com.ctu.datvephim.model.snapshot.AccountSnapshot;
 import com.ctu.datvephim.repository.InMemoryRepository;
 import com.ctu.datvephim.security.SessionTokenService;
@@ -110,6 +113,14 @@ class AuthConcurrencyTest {
             boolean a = luongA.get(10, TimeUnit.SECONDS);
             boolean b = luongB.get(10, TimeUnit.SECONDS);
             assertNotEquals(a, b, "Chỉ một yêu cầu được đổi mật khẩu thành công");
+            String matKhauThanhCong = a ? "PasswordNewAAA" : "PasswordNewBBB";
+            String matKhauThatBai = a ? "PasswordNewBBB" : "PasswordNewAAA";
+
+            assertSame(khachHang, authService.dangNhap(EMAIL, matKhauThanhCong));
+            assertThrows(AuthenticationException.class,
+                    () -> authService.dangNhap(EMAIL, matKhauThatBai));
+            assertThrows(AuthenticationException.class,
+                    () -> authService.dangNhap(EMAIL, MAT_KHAU_CU));
         } finally {
             executor.shutdownNow();
         }
@@ -148,13 +159,37 @@ class AuthConcurrencyTest {
     }
 
     @Test
-    @DisplayName("G15: Thu hồi tất cả phiên làm mất hiệu lực kết quả xác thực đang chờ")
+    @DisplayName("G15: Thu hồi toàn bộ phiên vô hiệu hóa token cũ và xác thực đang chờ")
     void thuHoiTatCaPhienVoHieuHoaXacThucCu() throws Exception {
-        KetQuaXacThuc ketQua = authService.xacThucDangNhap(EMAIL, MAT_KHAU_CU);
-        tokenService.thuHoiTatCaTokenCuaTaiKhoan(MA);
+        String tokenCu = tokenService.taoToken(khachHang);
+
+        kiemTraTuChoiCapTokenSauThayDoi(() -> {
+            tokenService.thuHoiTatCaTokenCuaTaiKhoan(MA);
+            return null;
+        });
+
+        assertTrue(tokenService.xacThucToken(tokenCu).isEmpty());
+
+        String tokenMoi = tokenService.taoTokenSauXacThuc(
+                authService.xacThucDangNhap(EMAIL, MAT_KHAU_CU));
+        assertTrue(tokenService.xacThucToken(tokenMoi).isPresent());
+    }
+    
+    @Test
+    @DisplayName("G16: Khóa tài khoản trong lúc đăng nhập ngăn việc cấp token")
+    void khoaTaiKhoanDongThoiVoiDangNhap() throws Exception {
+        String tokenCu = tokenService.taoToken(khachHang);
+
+        kiemTraTuChoiCapTokenSauThayDoi(() -> {
+            khachHang.khoaTaiKhoan();
+            return null;
+        });
+
+        assertEquals(TrangThaiTaiKhoan.TAM_KHOA, khachHang.getTrangThaiTaiKhoan());
+        assertTrue(tokenService.xacThucToken(tokenCu).isEmpty());
 
         assertThrows(AuthenticationException.class,
-                () -> tokenService.taoTokenSauXacThuc(ketQua));
+                () -> authService.dangNhap(EMAIL, MAT_KHAU_CU));
     }
 
     @Test
@@ -209,6 +244,111 @@ class AuthConcurrencyTest {
             executor.shutdownNow();
         }
     }
+    
+    @Test
+    @DisplayName("G03: Hai tài khoản cập nhật cùng email chỉ một thành công")
+    void capNhatTrungEmailDongThoi() throws Exception {
+        authService.dangKy("KH002", MAT_KHAU_CU, "Nguyen Van B",
+                "b@example.com", "0987654321", null, null, null);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch batDau = new CountDownLatch(1);
+        try {
+            Future<Boolean> luongA = executor.submit(() -> {
+                choLatch(batDau);
+                return thuCapNhatEmail(MA);
+            });
+            Future<Boolean> luongB = executor.submit(() -> {
+                choLatch(batDau);
+                return thuCapNhatEmail("KH002");
+            });
+            batDau.countDown();
+
+            boolean a = luongA.get(10, TimeUnit.SECONDS);
+            boolean b = luongB.get(10, TimeUnit.SECONDS);
+
+            assertNotEquals(a, b, "Chỉ một tài khoản được cập nhật email thành công");
+            assertEquals(1, repository.findAllBy(
+                    nd -> "shared@example.com".equals(nd.getEmail())).size());
+
+            NguoiDung khac = repository.findById(a ? "KH002" : MA).orElseThrow();
+            assertEquals(a ? "b@example.com" : EMAIL, khac.getEmail());
+            assertEquals(2, repository.findAll().size());
+        } finally {
+            batDau.countDown();
+            executor.shutdownNow();
+        }
+    }
+    
+    @Test
+    @DisplayName("G04: Đọc hồ sơ đồng thời với cập nhật không nhận dữ liệu trung gian")
+    void docHoSoTrongLucCapNhat() throws Exception {
+        CountDownLatch daDoiTen = new CountDownLatch(1);
+        CountDownLatch choCapNhatTiep = new CountDownLatch(1);
+        CountDownLatch daBatDauDoc = new CountDownLatch(1);
+
+        KhachHang kh = new KhachHang("KH003", "hash-kiem-thu", TrangThaiTaiKhoan.HOAT_DONG,
+                "Ten Cu", "old@example.com", "0911111111", null, null, null) {
+            @Override
+            public void setEmail(String email) {
+                daDoiTen.countDown();
+                choLatch(choCapNhatTiep);
+                super.setEmail(email);
+            }
+        };
+        repository.save(kh.getId(), kh);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<AccountSnapshot> capNhat = executor.submit(() ->
+                    authService.capNhatThongTinCaNhanSnapshot(kh.getId(), "Ten Moi",
+                            "new@example.com", "0988888888", null, null, null));
+
+            choLatch(daDoiTen);
+
+            Future<AccountSnapshot> docHoSo = executor.submit(() -> {
+                daBatDauDoc.countDown();
+                return AccountSnapshot.from(kh);
+            });
+
+            choLatch(daBatDauDoc);
+            assertThrows(TimeoutException.class, () -> docHoSo.get(200, TimeUnit.MILLISECONDS),
+                    "Không được đọc snapshot khi hồ sơ đang cập nhật dở");
+
+            choCapNhatTiep.countDown();
+
+            AccountSnapshot ketQuaCapNhat = capNhat.get(10, TimeUnit.SECONDS);
+            AccountSnapshot ketQuaDoc = docHoSo.get(10, TimeUnit.SECONDS);
+
+            assertEquals(ketQuaCapNhat, ketQuaDoc);
+            assertEquals("Ten Moi", ketQuaDoc.hoTen());
+            assertEquals("new@example.com", ketQuaDoc.email());
+            assertEquals("0988888888", ketQuaDoc.soDienThoai());
+        } finally {
+            choCapNhatTiep.countDown();
+            executor.shutdownNow();
+        }
+    }
+    
+    @Test
+    @DisplayName("G10: Thay đổi email trước khi cấp token làm kết quả xác thực cũ không còn phù hợp")
+    void doiEmailDongThoiVoiDangNhap() throws Exception {
+        String tokenCu = tokenService.taoToken(khachHang);
+
+        kiemTraTuChoiCapTokenSauThayDoi(() ->
+                authService.capNhatThongTinCaNhanSnapshot(MA, "Nguyen Van A",
+                        "new-email@example.com", "0912345678", null, null, null));
+
+        assertTrue(tokenService.xacThucToken(tokenCu).isPresent(),
+                "Cập nhật hồ sơ không mặc định thu hồi phiên hiện tại");
+
+        assertThrows(AuthenticationException.class,
+                () -> authService.dangNhap(EMAIL, MAT_KHAU_CU));
+
+        KetQuaXacThuc ketQuaMoi = authService.xacThucDangNhap("new-email@example.com", MAT_KHAU_CU);
+        String tokenMoi = tokenService.taoTokenSauXacThuc(ketQuaMoi);
+        assertTrue(tokenService.xacThucToken(tokenMoi).isPresent());
+    }
 
     private boolean thuDoiMatKhau(String matKhauMoi) throws Exception {
         try {
@@ -229,6 +369,54 @@ class AuthConcurrencyTest {
         }
     }
 
+    private boolean thuCapNhatEmail(String maTaiKhoan) throws Exception {
+        try {
+            authService.capNhatThongTinCaNhanSnapshot(maTaiKhoan, "Khach hang test",
+                    "shared@example.com", "0912345678", null, null, null);
+            return true;
+        } catch (DuplicateKeyException e) {
+            return false;
+        }
+    }
+
+    private static void choLatch(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS), "Quá thời gian chờ đồng bộ kiểm thử");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+    
+    /**
+     * Tạm dừng đăng nhập sau khi xác minh mật khẩu nhưng trước khi cấp token.
+     */
+    private void kiemTraTuChoiCapTokenSauThayDoi(Callable<?> thayDoi) throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch daXacThuc = new CountDownLatch(1);
+        CountDownLatch choCapToken = new CountDownLatch(1);
+
+        try {
+            Future<String> ketQua = executor.submit(() -> {
+                KetQuaXacThuc xacThuc = authService.xacThucDangNhap(EMAIL, MAT_KHAU_CU);
+                daXacThuc.countDown();
+                choLatch(choCapToken);
+                return tokenService.taoTokenSauXacThuc(xacThuc);
+            });
+
+            choLatch(daXacThuc);
+            thayDoi.call();
+            choCapToken.countDown();
+
+            ExecutionException loi = assertThrows(ExecutionException.class,
+                    () -> ketQua.get(10, TimeUnit.SECONDS));
+            assertInstanceOf(AuthenticationException.class, loi.getCause());
+        } finally {
+            choCapToken.countDown();
+            executor.shutdownNow();
+        }
+    }
+    
     private static class RepositoryKiemThu extends InMemoryRepository<NguoiDung, String> {
         private boolean gayLoiCapNhat;
 
@@ -238,5 +426,5 @@ class AuthConcurrencyTest {
                 throw new IllegalStateException("Lỗi Repository mô phỏng");
             super.update(id, entity);
         }
-    }
+    } 
 }
