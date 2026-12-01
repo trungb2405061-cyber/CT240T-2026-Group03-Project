@@ -69,7 +69,7 @@ public class KhachHang extends NguoiDung{
      *
      * @return số điểm tích lũy hiện tại
      */
-    public int getDiemTichLuy() {
+    public synchronized int getDiemTichLuy() {
         return diemTichLuy;
     }
 
@@ -88,8 +88,8 @@ public class KhachHang extends NguoiDung{
      * @throws IllegalArgumentException nếu số điểm cần cộng nhỏ hơn hoặc bằng 0
      * @throws ArithmeticException nếu phép cộng làm số điểm vượt quá giới hạn của kiểu int
      */
-    public void congDiemTichLuy(int diem) {
-        if (diem <= 0) 
+    public synchronized void congDiemTichLuy(int diem) {
+        if (diem <= 0)
             throw new IllegalArgumentException("So diem cong phai lon hon 0!");
         this.diemTichLuy = Math.addExact(this.diemTichLuy, diem);
     }
@@ -106,8 +106,8 @@ public class KhachHang extends NguoiDung{
      * @param diem số điểm cần sử dụng
      * @throws IllegalArgumentException nếu số điểm cần sử dụng nhỏ hơn hoặc bằng 0, hoặc vượt quá số điểm hiện có
      */
-    public void suDungDiemTichLuy(int diem) {
-        if (diem <= 0) 
+    public synchronized void suDungDiemTichLuy(int diem) {
+        if (diem <= 0)
             throw new IllegalArgumentException("So diem su dung phai lon hon 0!");
         if (diem > this.diemTichLuy)
             throw new IllegalArgumentException("Khong du diem tich luy!");

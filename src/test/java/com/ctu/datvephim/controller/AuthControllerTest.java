@@ -34,6 +34,7 @@ import com.ctu.datvephim.model.TrangThaiTaiKhoan;
 import com.ctu.datvephim.security.SessionTokenService;
 import com.ctu.datvephim.service.AccountIdGenerator;
 import com.ctu.datvephim.service.AuthService;
+import com.ctu.datvephim.service.AuthService.KetQuaXacThuc;
 
 @WebMvcTest(AuthController.class)
 @Import({ SecurityConfig.class, GlobalExceptionHandler.class })
@@ -205,8 +206,9 @@ class AuthControllerTest {
     @DisplayName("A05: Đăng nhập đúng thông tin trả HTTP 200 cùng Bearer Token")
     void a05_dangNhapThanhCong() throws Exception {
         KhachHang kh = taoKhachHangMau();
-        when(authService.dangNhap("nguyenvana@example.com", "MatKhau123!")).thenReturn(kh);
-        when(sessionTokenService.taoToken(kh)).thenReturn("opaque-random-token-123");
+        KetQuaXacThuc ketQua = new KetQuaXacThuc(kh, kh.getEmail(), kh.getPhienBanXacThuc());
+        when(authService.xacThucDangNhap("nguyenvana@example.com", "MatKhau123!")).thenReturn(ketQua);
+        when(sessionTokenService.taoTokenSauXacThuc(ketQua)).thenReturn("opaque-random-token-123");
         when(sessionTokenService.getThoiHanGiay()).thenReturn(7200L);
 
         String body = """
@@ -230,7 +232,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("A06: Đăng nhập sai mật khẩu bị từ chối với HTTP 401 INVALID_CREDENTIALS")
     void a06_dangNhapSaiMatKhauTra401() throws Exception {
-        when(authService.dangNhap("nguyenvana@example.com", "SaiMatKhau"))
+    	when(authService.xacThucDangNhap("nguyenvana@example.com", "SaiMatKhau"))
                 .thenThrow(new AuthenticationException("Email hoặc mật khẩu không đúng!"));
 
         String body = """
@@ -253,7 +255,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("A07: Tài khoản bị khóa không đăng nhập được (HTTP 401 INVALID_CREDENTIALS)")
     void a07_taiKhoanBiKhoaTra401() throws Exception {
-        when(authService.dangNhap("locked@example.com", "MatKhau123!"))
+    	when(authService.xacThucDangNhap("locked@example.com", "MatKhau123!"))
                 .thenThrow(new AuthenticationException("Tài khoản hiện không thể đăng nhập!"));
 
         String body = """

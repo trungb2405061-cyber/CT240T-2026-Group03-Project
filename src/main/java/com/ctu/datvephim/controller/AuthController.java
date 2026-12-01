@@ -18,10 +18,10 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.KhachHang;
-import com.ctu.datvephim.model.NguoiDung;
 import com.ctu.datvephim.security.SessionTokenService;
 import com.ctu.datvephim.service.AccountIdGenerator;
 import com.ctu.datvephim.service.AuthService;
+import com.ctu.datvephim.service.AuthService.KetQuaXacThuc;
 
 /**
  * REST Controller cung cấp các API đăng ký khách hàng, đăng nhập và đăng xuất.
@@ -107,12 +107,10 @@ public class AuthController {
         kiemTraBatBuoc(request.email(), "Email không được để trống");
         kiemTraBatBuoc(request.matKhau(), "Mật khẩu không được để trống");
 
-        NguoiDung nguoiDung = authService.dangNhap(request.email(), request.matKhau());
-        String accessToken = sessionTokenService.taoToken(nguoiDung);
+        KetQuaXacThuc ketQua = authService.xacThucDangNhap(request.email(), request.matKhau());
+        String accessToken = sessionTokenService.taoTokenSauXacThuc(ketQua);
         LoginResponse response = LoginResponse.of(
-                accessToken,
-                sessionTokenService.getThoiHanGiay(),
-                nguoiDung);
+                accessToken, sessionTokenService.getThoiHanGiay(), ketQua.nguoiDung());
 
         return ResponseEntity.ok(response);
     }

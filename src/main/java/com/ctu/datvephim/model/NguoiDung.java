@@ -3,6 +3,8 @@ package com.ctu.datvephim.model;
 import java.time.LocalDate;
 import java.util.Objects;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * Lớp trừu tượng đại diện cho người dùng trong hệ thống đặt vé xem phim.
  *
@@ -24,6 +26,9 @@ public abstract class NguoiDung {
     private LocalDate ngaySinh;
     private String diaChi;
     private String gioiTinh;
+    
+    private static final AtomicLong BO_DEM_PHIEN_BAN = new AtomicLong();
+    private long phienBanXacThuc = BO_DEM_PHIEN_BAN.incrementAndGet();
 
     /**
      * Khởi tạo người dùng với các thông tin cơ bản.
@@ -66,64 +71,68 @@ public abstract class NguoiDung {
         return id;
     }
 
-    public String getMatKhauHash() {
+    public synchronized String getMatKhauHash() {
         return matKhauHash;
     }
 
-    public TrangThaiTaiKhoan getTrangThaiTaiKhoan() {
+    public synchronized TrangThaiTaiKhoan getTrangThaiTaiKhoan() {
         return trangThaiTaiKhoan;
     }
 
-    public String getHoTen() {
+    public synchronized String getHoTen() {
         return hoTen;
     }
 
-    public String getEmail() {
+    public synchronized String getEmail() {
         return email;
     }
 
-    public String getSoDienThoai() {
+    public synchronized String getSoDienThoai() {
         return soDienThoai;
     }
 
-    public LocalDate getNgaySinh() {
+    public synchronized LocalDate getNgaySinh() {
         return ngaySinh;
     }
 
-    public String getDiaChi() {
+    public synchronized String getDiaChi() {
         return diaChi;
     }
 
-    public String getGioiTinh() {
+    public synchronized String getGioiTinh() {
         return gioiTinh;
     }
 
     // Setters
-    public void setTrangThaiTaiKhoan(TrangThaiTaiKhoan trangThaiTaiKhoan) {
-        this.trangThaiTaiKhoan = Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
+    public synchronized void setTrangThaiTaiKhoan(TrangThaiTaiKhoan trangThaiTaiKhoan) {
+        Objects.requireNonNull(trangThaiTaiKhoan, "Trang thai tai khoan khong duoc null");
+        if (this.trangThaiTaiKhoan != trangThaiTaiKhoan) {
+            this.trangThaiTaiKhoan = trangThaiTaiKhoan;
+            voHieuHoaPhien();
+        }
     }
 
-    public void setHoTen(String hoTen) {
+    public synchronized void setHoTen(String hoTen) {
         this.hoTen = kiemTraChuoiBatBuoc(hoTen, "Ho ten");
     }
 
-    public void setEmail(String email) {
+    public synchronized void setEmail(String email) {
         this.email = kiemTraChuoiBatBuoc(email, "Email");
     }
 
-    public void setSoDienThoai(String soDienThoai) {
+    public synchronized void setSoDienThoai(String soDienThoai) {
         this.soDienThoai = soDienThoai;
     }
 
-    public void setNgaySinh(LocalDate ngaySinh) {
+    public synchronized void setNgaySinh(LocalDate ngaySinh) {
         this.ngaySinh = ngaySinh;
     }
 
-    public void setDiaChi(String diaChi) {
+    public synchronized void setDiaChi(String diaChi) {
         this.diaChi = diaChi;
     }
 
-    public void setGioiTinh(String gioiTinh) {
+    public synchronized void setGioiTinh(String gioiTinh) {
         this.gioiTinh = gioiTinh;
     }
 
@@ -134,7 +143,7 @@ public abstract class NguoiDung {
      *
      * @return true nếu tài khoản có trạng thái HOAT_DONG, ngược lại trả về false
      */
-    public boolean isTaiKhoanHoatDong() {
+    public synchronized boolean isTaiKhoanHoatDong() {
         return trangThaiTaiKhoan == TrangThaiTaiKhoan.HOAT_DONG;
     }
 
@@ -144,8 +153,8 @@ public abstract class NguoiDung {
      * Hậu điều kiện:
      * - Trạng thái tài khoản được đặt thành TAM_KHOA.
      */
-    public void khoaTaiKhoan() {
-        this.trangThaiTaiKhoan = TrangThaiTaiKhoan.TAM_KHOA;
+    public synchronized void khoaTaiKhoan() {
+        setTrangThaiTaiKhoan(TrangThaiTaiKhoan.TAM_KHOA);
     }
 
     /**
@@ -154,8 +163,8 @@ public abstract class NguoiDung {
      * Hậu điều kiện:
      * - Trạng thái tài khoản được đặt thành HOAT_DONG.
      */
-    public void kichHoatTaiKhoan() {
-        this.trangThaiTaiKhoan = TrangThaiTaiKhoan.HOAT_DONG;
+    public synchronized void kichHoatTaiKhoan() {
+        setTrangThaiTaiKhoan(TrangThaiTaiKhoan.HOAT_DONG);
     }
 
     /**
@@ -164,8 +173,12 @@ public abstract class NguoiDung {
      * @param matKhauHash giá trị băm mật khẩu mới
      * @throws IllegalArgumentException nếu giá trị truyền vào là null hoặc chỉ chứa khoảng trắng
      */
-    public void capNhatMatKhauHash(String matKhauHash) {
-        this.matKhauHash = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
+    public synchronized void capNhatMatKhauHash(String matKhauHash) {
+        String hashHopLe = kiemTraChuoiBatBuoc(matKhauHash, "Mat khau hash");
+        if (!this.matKhauHash.equals(hashHopLe)) {
+            this.matKhauHash = hashHopLe;
+            voHieuHoaPhien();
+        }
     }
 
     /**
@@ -176,6 +189,20 @@ public abstract class NguoiDung {
      * @return tên hoặc mã vai trò của người dùng theo quy ước được triển khai trong lớp con
      */
     public abstract String getVaiTro();
+    
+    /**
+     * Lấy phiên bản xác thực hiện tại của tài khoản.
+     */
+    public synchronized long getPhienBanXacThuc() {
+        return phienBanXacThuc;
+    }
+
+    /**
+     * Vô hiệu hóa các phiên đã được cấp từ phiên bản xác thực cũ.
+     */
+    public synchronized void voHieuHoaPhien() {
+        phienBanXacThuc = BO_DEM_PHIEN_BAN.incrementAndGet();
+    }
 
     @Override
     public boolean equals(Object obj) {
@@ -195,7 +222,7 @@ public abstract class NguoiDung {
     }
     
     @Override
-    public String toString() {
+    public synchronized String toString() {
         return "NguoiDung{" + "id='" + id + '\'' + ", trangThaiTaiKhoan=" + trangThaiTaiKhoan + ", hoTen='" + hoTen + '\'' + ", email='" + email + '\'' + '}';
     }
 }
