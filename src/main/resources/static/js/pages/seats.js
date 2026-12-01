@@ -367,17 +367,45 @@ async function recoverUncertainBooking(requestedSeatIds, token, previousBookingI
 
 // 12. XỬ LÝ TRANH CHẤP GHẾ
 async function handleSeatUnavailable(error) {
+
     const initialMessage = error.message || 'Một hoặc nhiều ghế vừa được khách hàng khác đặt.'
-    showStatus(pageStatus, 'error', `${initialMessage} Đang cập nhật lại sơ đồ ghế.`)
+
+    // Hiển thị thông báo ngay khi nhận HTTP 409.
+    showStatus(
+        pageStatus,
+        'error',
+        `${initialMessage} Đang cập nhật lại sơ đồ ghế.`
+    )
+
+    // Đưa thông báo vào vùng người dùng đang quan sát.
+    pageStatus.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+    })
 
     try {
+
+        // Giữ lại những ghế đã chọn nếu vẫn còn trống.
         const removedCount = await fetchSeatData(true)
+
         let message = `${initialMessage} Sơ đồ ghế đã được cập nhật.`
-        if (removedCount > 0) message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
-        showStatus(pageStatus, 'error', message)
+
+        if (removedCount > 0) 
+            message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
+
+        showStatus(
+            pageStatus,
+            'error',
+            message
+        )
+
     } catch (reloadError) {
-        showStatus(pageStatus, 'error', `${initialMessage} Tuy nhiên, không thể tải lại sơ đồ ghế: ${reloadError.message} Vui lòng tải lại sơ đồ trước khi tiếp tục.`)
-		pageStatus.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+        showStatus(
+            pageStatus,
+            'error',
+            `${initialMessage} Tuy nhiên, không thể tải lại sơ đồ ghế: ${reloadError.message}. Vui lòng tải lại sơ đồ trước khi tiếp tục.`
+        )
     }
 }
 
@@ -436,6 +464,7 @@ async function handleConfirmBooking() {
 
     isSubmitting = true
     confirmButton.disabled = true
+    confirmButton.textContent = 'Đang xử lý đặt vé...'
     reloadButton.disabled = true
     renderSeats()
 
@@ -528,7 +557,7 @@ async function handleConfirmBooking() {
             activeBookingToken = null
             bookingOutcomeUncertain = false
             await handleSeatUnavailable(error)
-        } else if (bookingRequestStarted && ((error.status === 0 && error.error === 'NETWORK_ERROR') || error.error === 'INVALID_RESPONSE' || error.code === 'BOOKING_RESPONSE_INVALID')) {
+        } else if (bookingRequestStarted && ((error.status === 0 && error.error === 'NETWORK_ERROR') || error.error === 'INVALID_RESPONSE' || error.code === 'BOOKING_RESPONSE_INVALID' || (Number.isInteger(error.status) && error.status >= 500))) {
             if (!accessToken) showStatus(pageStatus, 'error', 'Không thể xác định phiên đăng nhập.')
             else await recoverUncertainBooking(selectedIds, accessToken, previousBookingIds)
         } else {
@@ -539,6 +568,7 @@ async function handleConfirmBooking() {
     } finally {
         activeBookingToken = null
         isSubmitting = false
+        confirmButton.textContent = 'Xác nhận đặt vé'
         updateConfirmButton()
         reloadButton.disabled = isLoadingSeats
         renderSeats()
