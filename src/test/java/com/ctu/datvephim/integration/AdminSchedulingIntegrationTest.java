@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -95,41 +96,106 @@ class AdminSchedulingIntegrationTest extends AdminApiTestBase {
     @Timeout(60)
     @DisplayName("E31: quản lý thay đổi thời gian suất chiếu đồng thời với khách đặt vé")
     void e31_doiLichDongThoiDatVe() throws Exception {
+
         String tokenQl = tokenQuanLy();
-        String maSuat = taoBoiCanh(tokenQl, ma("PC"), 2, 85000);
+
+        String maSuat = taoBoiCanh(
+                tokenQl, ma("PC"), 2, 85000
+        );
+
         String tokenKh = tokenKhachHang();
+
         // Ghi nhận thời gian trước khi hai request bắt đầu.
-        String thoiGianCu = json(guiGet("/api/admin/showtimes/" + maSuat, tokenQl))
-                .get("thoiGianBatDau").asString();
-        String thoiGianMoi = gioChieu(8).toString();
-        String thoiGianKetThucMoi = gioChieu(8).plusMinutes(150).toString();
+        LocalDateTime thoiGianCu = LocalDateTime.parse(
+                json(guiGet(
+                        "/api/admin/showtimes/" + maSuat,
+                        tokenQl
+                ))
+                .get("thoiGianBatDau")
+                .asString()
+        );
+
+        // Sử dụng cùng một mốc thời gian để tạo giờ bắt đầu và giờ kết thúc mới.
+        LocalDateTime thoiGianMoi = gioChieu(8);
+
+        LocalDateTime thoiGianKetThucMoi =
+                thoiGianMoi.plusMinutes(150);
+
         List<MvcResult> ketQua = chayDongThoi(List.of(
+
                 // Luồng quản lý thay đổi lịch chiếu.
-                () -> guiPut("/api/admin/showtimes/" + maSuat + "/time", tokenQl, Map.of(
-                        "thoiGianBatDau", thoiGianMoi,
-                        "thoiGianKetThuc", thoiGianKetThucMoi)).andReturn(),
+                () -> guiPut(
+                        "/api/admin/showtimes/" + maSuat + "/time",
+                        tokenQl,
+                        Map.of(
+                            "thoiGianBatDau",
+                            thoiGianMoi.toString(),
+
+                            "thoiGianKetThuc",
+                            thoiGianKetThucMoi.toString()
+                        )
+                ).andReturn(),
+
                 // Luồng khách hàng đặt vé trong lúc quản lý thay đổi lịch.
-                () -> datVe(tokenKh, maSuat, "G1")));
+                () -> datVe(tokenKh, maSuat, "G1")
+        ));
+
         int trangThaiCapNhat = ma(ketQua.get(0));
+
         int trangThaiDatVe = ma(ketQua.get(1));
-        assertTrue(trangThaiCapNhat == 200 || trangThaiCapNhat == 409,
-                "Kết quả cập nhật lịch không hợp lệ: " + trangThaiCapNhat);
+
+        assertTrue(
+                trangThaiCapNhat == 200
+                        || trangThaiCapNhat == 409,
+
+                "Kết quả cập nhật lịch không hợp lệ: "
+                        + trangThaiCapNhat
+        );
+
         // Việc thay đổi lịch không được làm hỏng luồng đặt vé.
         assertEquals(201, trangThaiDatVe);
 
         if (trangThaiCapNhat == 409) {
-            assertEquals("ADMIN_OPERATION_NOT_ALLOWED", json(ketQua.get(0)).get("error").asString());
+
+            assertEquals(
+                    "ADMIN_OPERATION_NOT_ALLOWED",
+                    json(ketQua.get(0))
+                            .get("error")
+                            .asString()
+            );
         }
-        // Kiểm tra dữ liệu cuối cùng phải khớp với một trình tự thực thi hợp lệ.
-        String thoiGianCuoi = json(guiGet("/api/admin/showtimes/" + maSuat, tokenQl))
-                .get("thoiGianBatDau").asString();
+
+        // Chuyển thời gian phản hồi thành LocalDateTime để so sánh giá trị thay vì định dạng chuỗi.
+        LocalDateTime thoiGianCuoi = LocalDateTime.parse(
+                json(guiGet(
+                        "/api/admin/showtimes/" + maSuat,
+                        tokenQl
+                ))
+                .get("thoiGianBatDau")
+                .asString()
+        );
+
+        // Dữ liệu cuối cùng phải khớp với một trình tự thực thi hợp lệ.
         assertEquals(
-                trangThaiCapNhat == 200 ? thoiGianMoi : thoiGianCu,
+                trangThaiCapNhat == 200
+                        ? thoiGianMoi
+                        : thoiGianCu,
+
                 thoiGianCuoi,
-                "Thời gian suất chiếu không nhất quán sau khi hai request cạnh tranh.");
-        // Xác nhận giá vé được tính chính xác theo dữ liệu suất chiếu.
-        assertEquals(0,
-                json(ketQua.get(1)).get("tongTien").decimalValue().compareTo(new BigDecimal("85000")));
+
+                "Thời gian suất chiếu không nhất quán "
+                        + "sau khi hai request cạnh tranh."
+        );
+
+        // Xác nhận giá vé được tính chính xác
+        // theo dữ liệu suất chiếu.
+        assertEquals(
+                0,
+                json(ketQua.get(1))
+                        .get("tongTien")
+                        .decimalValue()
+                        .compareTo(new BigDecimal("85000"))
+        );
     }
 
     @RepeatedTest(5)
