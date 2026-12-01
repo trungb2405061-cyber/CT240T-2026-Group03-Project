@@ -1,5 +1,6 @@
 import { initLayout } from './layout.js'
 import { requireAuth } from '../auth/authGuard.js'
+import { getSession } from '../auth/auth.js'
 
 const ADMIN_NAV_ITEMS = [
     {
@@ -71,9 +72,9 @@ function renderAdminNavigation() {
  */
 export async function initAdminLayout() {
     initLayout()
-
     const session = await requireAuth(['QUAN_LY'])
-    if (!session) {
+
+    if (!session || getSession()?.accessToken !== session.accessToken) {
         return null
     }
 

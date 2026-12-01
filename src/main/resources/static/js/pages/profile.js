@@ -78,17 +78,10 @@ function setText(id, value) {
  * Kiểm tra dữ liệu hồ sơ có khớp phiên hiện tại.
  */
 function matchesSession(profile, session) {
-
-    return Boolean(
-
-        profile &&
-
-        session &&
-
-        profile.maTaiKhoan === session.maTaiKhoan &&
-
-        profile.vaiTro === session.vaiTro
-    )
+    return Boolean(profile && session
+        && profile.maTaiKhoan === session.maTaiKhoan
+        && profile.vaiTro === session.vaiTro
+        && profile.trangThaiTaiKhoan === 'HOAT_DONG')
 }
 
 
@@ -201,6 +194,7 @@ async function loadProfile() {
         return
     }
 
+    const requestToken = getSession()?.accessToken
     loading = true
 
     profileContent.hidden = true
@@ -275,6 +269,7 @@ async function loadProfile() {
         setFormBusy(form, false)
 
     } catch (error) {
+        if (getSession()?.accessToken !== requestToken) return
 
         showStatus(
             statusElement,
@@ -310,7 +305,8 @@ async function handleUpdateProfile(event) {
 
         return
     }
-
+    const requestToken = pageToken
+    if (!requestToken || getSession()?.accessToken !== requestToken) return
     clearStatus(statusElement)
 
     const formData =
@@ -354,7 +350,7 @@ async function handleUpdateProfile(event) {
         const token =
             session.accessToken
 
-        if (token !== pageToken) {
+        if (token !== requestToken) {
 
             profileContent.hidden = true
 
@@ -412,6 +408,7 @@ async function handleUpdateProfile(event) {
         )
 
     } catch (error) {
+        if (getSession()?.accessToken !== requestToken) return
 
         if (
             error.status === 409 &&
@@ -437,10 +434,10 @@ async function handleUpdateProfile(event) {
         }
 
     } finally {
-
         submitting = false
-
-        setFormBusy(form, false)
+        if (getSession()?.accessToken === requestToken) {
+            setFormBusy(form, false)
+        }
     }
 }
 
@@ -469,6 +466,14 @@ function handleResetProfile() {
 function initPage() {
 
     initLayout()
+    window.addEventListener('auth:changed', () => {
+        currentProfile = null
+        pageToken = null
+        profileContent.hidden = true
+        retryButton.hidden = true
+        fillProfileForm(form, {})
+        setFormBusy(form, true)
+    })
 
     setBirthDateLimit(form)
 

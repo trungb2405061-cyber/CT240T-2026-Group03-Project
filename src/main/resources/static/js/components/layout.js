@@ -106,9 +106,12 @@ async function handleLogout(event) {
         }
     }
 
+    logoutInProgress = false
+    // Không điều hướng nếu một phiên mới đã được thiết lập trong lúc chờ đăng xuất.
+    if (getSession()) return
+
     // Nếu chưa xác nhận được việc thu hồi token, giữ trang hiện tại để hiển thị thông báo.
-    if (notice === 'logout-uncertain') {
-        logoutInProgress = false
+    if (notice === 'logout-uncertain') {      
         const statusElement = document.getElementById('page-status')
         showStatus(
             statusElement,
@@ -137,39 +140,24 @@ function refreshHeader() {
     })
 }
 
-
 /**
- * Xử lý khi trạng thái phiên thay đổi.
+ * Ẩn dữ liệu riêng tư và cập nhật giao diện khi trạng thái phiên thay đổi.
  */
 function handleSessionChanged(event) {
-
     const reason = event.detail?.reason
-
+    hidePrivateContent()
     refreshHeader()
 
-    if (!getSession()) {
+    const session = getSession()
+    if (!isProtectedPage()) return
 
-        hidePrivateContent()
+    if (session) {
+        window.location.reload()
+        return
+    }
 
-        const invalidSessionReasons = [
-
-            'expired',
-
-            'rejected',
-
-            'invalid',
-        ]
-
-        if (
-            isProtectedPage() &&
-
-            !logoutInProgress &&
-
-            invalidSessionReasons.includes(reason)
-        ) {
-
-            redirectToLogin('session-expired')
-        }
+    if (!logoutInProgress && ['expired', 'rejected', 'invalid'].includes(reason)) {
+        redirectToLogin('session-expired')
     }
 }
 

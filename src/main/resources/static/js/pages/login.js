@@ -5,10 +5,7 @@ import {
     clearStatus,
 } from '../components/statusMessage.js'
 
-import {
-    login,
-    getSession,
-} from '../auth/auth.js'
+import { login, getSession, verifySession } from '../auth/auth.js'
 
 import {
     getSafeReturnTo,
@@ -160,22 +157,28 @@ async function handleLogin(event) {
 /**
  * Khởi tạo trang.
  */
-function initPage() {
+async function initPage() {
 
     initLayout()
 
     const existingSession = getSession()
 
     if (existingSession) {
-
-        window.location.replace(
-            getLoginDestination(
-                existingSession.vaiTro,
-                returnTo
-            )
-        )
-
-        return
+        try {
+            const active = await verifySession(existingSession)
+            if (active && getSession()?.accessToken === active.accessToken) {
+                window.location.replace(getLoginDestination(active.vaiTro, returnTo))
+                return
+            }
+            if (getSession()) return
+        } catch (error) {
+            if (getSession()?.accessToken === existingSession.accessToken) {
+                showStatus(statusElement, 'error',
+                    'Không thể xác minh phiên hiện tại. Vui lòng tải lại trang hoặc đăng xuất.')
+                return
+            }
+            if (getSession()) return
+        }
     }
 
     // Hiển thị thông báo từ đăng ký, đăng xuất, đổi mật khẩu hoặc hết hạn phiên.
