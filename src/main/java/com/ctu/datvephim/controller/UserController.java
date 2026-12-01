@@ -16,6 +16,7 @@ import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.NguoiDung;
+import com.ctu.datvephim.model.snapshot.AccountSnapshot;
 import com.ctu.datvephim.security.CurrentUserService;
 import com.ctu.datvephim.security.SessionTokenService;
 import com.ctu.datvephim.service.AuthService;
@@ -83,20 +84,16 @@ public class UserController {
         kiemTraBatBuoc(request.soDienThoai(), "Số điện thoại không được để trống");
 
         String maTaiKhoan = currentUserService.layMaTaiKhoanHienTai();
-        NguoiDung daCapNhat = authService.capNhatThongTinCaNhan(
-                maTaiKhoan,
-                request.hoTen(),
-                request.email(),
-                request.soDienThoai(),
-                request.ngaySinh(),
-                request.diaChi(),
-                request.gioiTinh());
+        AccountSnapshot daCapNhat = authService.capNhatThongTinCaNhanSnapshot(
+                maTaiKhoan, request.hoTen(), request.email(), request.soDienThoai(),
+                request.ngaySinh(), request.diaChi(), request.gioiTinh());
 
-        return ResponseEntity.ok(AccountResponse.from(daCapNhat));
+        return ResponseEntity.ok(AccountResponse.fromSnapshot(daCapNhat));
     }
 
     /**
-     * Đổi mật khẩu cho tài khoản đang đăng nhập và thu hồi toàn bộ Bearer Token hiện có.
+     * /**
+     * Đổi mật khẩu cho tài khoản hiện tại và vô hiệu hóa các token thuộc phiên bản xác thực trước khi đổi mật khẩu.
      *
      * @param request mật khẩu cũ và mật khẩu mới
      * @return HTTP 204 No Content
@@ -114,8 +111,8 @@ public class UserController {
         kiemTraBatBuoc(request.matKhauMoi(), "Mật khẩu mới không được để trống");
 
         NguoiDung hienTai = currentUserService.layNguoiDungHienTai();
-        authService.doiMatKhau(hienTai.getEmail(), request.matKhauCu(), request.matKhauMoi());
-        sessionTokenService.thuHoiTatCaTokenCuaTaiKhoan(hienTai.getId());
+        authService.doiMatKhauTheoMa(hienTai.getId(), request.matKhauCu(), request.matKhauMoi());
+        sessionTokenService.donDepTokenLoiThoi(hienTai.getId());
 
         return ResponseEntity.noContent().build();
     }

@@ -32,6 +32,7 @@ import com.ctu.datvephim.exception.handler.GlobalExceptionHandler;
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.QuanLy;
 import com.ctu.datvephim.model.TrangThaiTaiKhoan;
+import com.ctu.datvephim.model.snapshot.AccountSnapshot;
 import com.ctu.datvephim.security.CurrentUserService;
 import com.ctu.datvephim.security.SessionTokenService;
 import com.ctu.datvephim.service.AuthService;
@@ -141,10 +142,10 @@ class UserControllerTest {
 
         when(sessionTokenService.xacThucToken("token-kh1")).thenReturn(Optional.of(kh));
         when(currentUserService.layMaTaiKhoanHienTai()).thenReturn("KH001");
-        when(authService.capNhatThongTinCaNhan(
+        when(authService.capNhatThongTinCaNhanSnapshot(
                 eq("KH001"), eq("Nguyen Van Moi"), eq("moi@example.com"),
                 eq("0988888888"), eq(LocalDate.of(2004, 6, 1)), eq("Vinh Long"), eq("Nam")))
-                .thenReturn(khMoi);
+                .thenReturn(AccountSnapshot.from(khMoi));
 
         // Client cố gửi thêm maTaiKhoan của người khác và vaiTro=QUAN_LY nhưng backend bỏ qua
         String body = """
@@ -170,7 +171,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.email").value("moi@example.com"))
                 .andExpect(jsonPath("$.vaiTro").value("KHACH_HANG"));
 
-        verify(authService).capNhatThongTinCaNhan(
+        verify(authService).capNhatThongTinCaNhanSnapshot(
                 eq("KH001"), eq("Nguyen Van Moi"), eq("moi@example.com"),
                 eq("0988888888"), eq(LocalDate.of(2004, 6, 1)), eq("Vinh Long"), eq("Nam"));
     }
@@ -181,7 +182,7 @@ class UserControllerTest {
         KhachHang kh = taoKhachHang();
         when(sessionTokenService.xacThucToken("token-kh1")).thenReturn(Optional.of(kh));
         when(currentUserService.layMaTaiKhoanHienTai()).thenReturn("KH001");
-        when(authService.capNhatThongTinCaNhan(eq("KH001"), any(), any(), any(), any(), any(), any()))
+        when(authService.capNhatThongTinCaNhanSnapshot(eq("KH001"), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new DuplicateKeyException("Email đã được tài khoản khác sử dụng!"));
 
         String body = """
@@ -220,8 +221,9 @@ class UserControllerTest {
                         .content(body))
                 .andExpect(status().isNoContent());
 
-        verify(authService).doiMatKhau("a@example.com", "MatKhau123!", "MatKhauMoi456!");
-        verify(sessionTokenService).thuHoiTatCaTokenCuaTaiKhoan("KH001");
+        verify(authService).doiMatKhauTheoMa("KH001", "MatKhau123!", "MatKhauMoi456!");
+        verify(sessionTokenService).donDepTokenLoiThoi("KH001");
+        verify(sessionTokenService, never()).thuHoiTatCaTokenCuaTaiKhoan(any());
     }
 
     @Test
@@ -231,7 +233,7 @@ class UserControllerTest {
         when(sessionTokenService.xacThucToken("token-kh1")).thenReturn(Optional.of(kh));
         when(currentUserService.layNguoiDungHienTai()).thenReturn(kh);
         doThrow(new AuthenticationException("Email hoặc mật khẩu hiện tại không đúng!"))
-                .when(authService).doiMatKhau("a@example.com", "SaiMatKhauCu", "MatKhauMoi456!");
+        		.when(authService).doiMatKhauTheoMa("KH001", "SaiMatKhauCu", "MatKhauMoi456!");
 
         String body = """
                 {
@@ -247,6 +249,7 @@ class UserControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"));
 
+        verify(sessionTokenService, never()).donDepTokenLoiThoi(any());
         verify(sessionTokenService, never()).thuHoiTatCaTokenCuaTaiKhoan(any());
     }
 
@@ -257,7 +260,7 @@ class UserControllerTest {
         when(sessionTokenService.xacThucToken("token-kh1")).thenReturn(Optional.of(kh));
         when(currentUserService.layNguoiDungHienTai()).thenReturn(kh);
         doThrow(new ValidationException("Mật khẩu phải có ít nhất 8 ký tự!"))
-                .when(authService).doiMatKhau("a@example.com", "MatKhau123!", "123");
+        		.when(authService).doiMatKhauTheoMa("KH001", "MatKhau123!", "123");
 
         String body = """
                 {
@@ -273,6 +276,7 @@ class UserControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_PARAMETER"));
 
+        verify(sessionTokenService, never()).donDepTokenLoiThoi(any());
         verify(sessionTokenService, never()).thuHoiTatCaTokenCuaTaiKhoan(any());
     }
 }

@@ -48,6 +48,8 @@ async function handleChangePassword(event) {
         return
     }
 
+    const requestToken = pageToken
+    if (!requestToken || getSession()?.accessToken !== requestToken) return
     clearStatus(statusElement)
 
     const formData =
@@ -143,7 +145,7 @@ async function handleChangePassword(event) {
         const token =
             session.accessToken
 
-        if (token !== pageToken) {
+        if (token !== requestToken) {
 
             form.hidden = true
 
@@ -167,6 +169,7 @@ async function handleChangePassword(event) {
             passwordData,
             token
         )
+        if (getSession()?.accessToken !== requestToken) return
 
         // Backend trả HTTP 204 và đã thu hồi tất cả token của tài khoản.
         form.reset()
@@ -184,6 +187,7 @@ async function handleChangePassword(event) {
         )
 
     } catch (error) {
+        if (getSession()?.accessToken !== requestToken) return
 
         if (
             error.status === 401 &&
@@ -209,10 +213,10 @@ async function handleChangePassword(event) {
         }
 
     } finally {
-
         submitting = false
-
-        setFormBusy(form, false)
+        if (getSession()?.accessToken === requestToken) {
+            setFormBusy(form, false)
+        }
     }
 }
 
@@ -223,6 +227,12 @@ async function handleChangePassword(event) {
 async function initPage() {
 
     initLayout()
+    window.addEventListener('auth:changed', () => {
+        pageToken = null
+        form.reset()
+        form.hidden = true
+        setFormBusy(form, true)
+    })
 
     showStatus(
         statusElement,

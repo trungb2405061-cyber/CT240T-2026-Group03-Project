@@ -7,17 +7,15 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.NguoiDung;
 import com.ctu.datvephim.repository.IGenericRepository;
 
 /**
- * Dịch vụ cung cấp thông tin người dùng đã xác thực từ Spring Security {@link SecurityContextHolder}.
- *
- * Luôn truy vấn lại từ Repository người dùng dùng chung để bảo đảm dữ liệu và trạng thái hoạt động
- * là mới nhất; được dùng chung cho TV1 (tài khoản), TV2 (đặt vé) và TV3 (quản lý đơn).
+ * Dịch vụ truy xuất người dùng hiện tại từ Spring Security SecurityContextHolder.
+ * Chỉ chấp nhận AuthenticatedUser được tạo bởi cơ chế xác thực Bearer Token.
+ * Tài khoản được truy vấn lại từ Repository để kiểm tra sự tồn tại, trạng thái hoạt động và vai trò hiện tại.
  */
 public class CurrentUserService {
 
@@ -41,33 +39,22 @@ public class CurrentUserService {
      */
     public NguoiDung layNguoiDungHienTai() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null
-                || !authentication.isAuthenticated()
+        if (authentication == null || !authentication.isAuthenticated()
                 || authentication instanceof AnonymousAuthenticationToken) {
             throw new AuthenticationCredentialsNotFoundException("Vui lòng đăng nhập để tiếp tục");
         }
 
-        Object principal = authentication.getPrincipal();
-        NguoiDung nguoiDung;
-        if (principal instanceof AuthenticatedUser user) {
-            nguoiDung = nguoiDungRepository.findById(user.maTaiKhoan())
-                    .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không hợp lệ"));
-        } else if (principal instanceof NguoiDung daXacThuc) {
-            nguoiDung = nguoiDungRepository.findById(daXacThuc.getId()).orElse(daXacThuc);
-        } else if (principal instanceof UserDetails userDetails) {
-            nguoiDung = nguoiDungRepository.findById(userDetails.getUsername())
-                    .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không hợp lệ"));
-        } else if (principal instanceof String maTaiKhoan) {
-            nguoiDung = nguoiDungRepository.findById(maTaiKhoan)
-                    .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không hợp lệ"));
-        } else {
+        if (!(authentication.getPrincipal() instanceof AuthenticatedUser user)) {
             throw new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không hợp lệ");
         }
 
-        if (!nguoiDung.isTaiKhoanHoatDong()) {
-            throw new AuthenticationCredentialsNotFoundException("Tài khoản hiện không còn hoạt động");
-        }
+        NguoiDung nguoiDung = nguoiDungRepository.findById(user.maTaiKhoan())
+                .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không hợp lệ"));
 
+        if (!nguoiDung.isTaiKhoanHoatDong()
+                || !Objects.equals(user.vaiTro(), nguoiDung.getVaiTro())) {
+            throw new AuthenticationCredentialsNotFoundException("Phiên đăng nhập không còn hợp lệ");
+        }
         return nguoiDung;
     }
 

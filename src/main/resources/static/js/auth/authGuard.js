@@ -1,9 +1,4 @@
-import {
-    getSession,
-    clearSession,
-} from './auth.js'
-
-import { userApi } from '../api/userApi.js'
+import { getSession, verifySession } from './auth.js'
 
 import {
     showStatus,
@@ -250,102 +245,30 @@ function showGuardError(message) {
  *
  * Trả về phiên khi hợp lệ, null khi thất bại.
  */
-export async function requireAuth(
-    allowedRoles = []
-) {
-
+export async function requireAuth(allowedRoles = []) {
     const session = getSession()
-
     if (!session) {
-
         redirectToLogin()
-
         return null
     }
 
-    const token = session.accessToken
-
     try {
-
-        // Xác minh phiên bằng API thật.
-        const profile =
-            await userApi.getProfile(token)
-
-        const activeSession = getSession()
-
-        // Phiên đã thay đổi trong thời gian chờ API.
-        if (
-            !activeSession ||
-            activeSession.accessToken !== token
-        ) {
-
-            if (!activeSession) {
-
-                redirectToLogin('session-expired')
-
-            } else {
-
-                showGuardError(
-                    'Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.'
-                )
-            }
-
+        const active = await verifySession(session)
+        if (!active || getSession()?.accessToken !== active.accessToken) {
+            if (!getSession()) redirectToLogin('session-expired')
             return null
         }
 
-        // Đối chiếu tài khoản và vai trò do backend trả về.
-        if (
-            profile?.maTaiKhoan !== session.maTaiKhoan ||
-            profile?.vaiTro !== session.vaiTro
-        ) {
-
-            clearSession(token, 'invalid')
-
-            redirectToLogin('session-expired')
-
+        if (allowedRoles.length > 0 && !allowedRoles.includes(active.vaiTro)) {
+            showGuardError('Bạn không có quyền sử dụng chức năng này.')
             return null
         }
-
-        // Kiểm tra quyền truy cập.
-        if (
-            allowedRoles.length > 0 &&
-            !allowedRoles.includes(profile.vaiTro)
-        ) {
-
-            showGuardError(
-                'Bạn không có quyền sử dụng chức năng này.'
-            )
-
-            return null
-        }
-
-        return activeSession
-
+        return active
     } catch (error) {
-
-        if (
-            error.status === 401 &&
-            error.error === 'UNAUTHENTICATED'
-        ) {
-
-            clearSession(token, 'rejected')
-
-            if (!getSession()) {
-
-                redirectToLogin('session-expired')
-            }
-
-            return null
-        }
-
-        // Không xóa phiên khi nhận 403 hoặc không kết nối được backend.
-        showGuardError(
-            error.status === 403
-                ? 'Bạn không có quyền truy cập tài nguyên này.'
-                : error.message ||
-                  'Không thể kiểm tra phiên đăng nhập.'
-        )
-
+        if (getSession()?.accessToken !== session.accessToken) return null
+        showGuardError(error.status === 403
+            ? 'Bạn không có quyền truy cập tài nguyên này.'
+            : error.message || 'Không thể kiểm tra phiên đăng nhập.')
         return null
     }
 }

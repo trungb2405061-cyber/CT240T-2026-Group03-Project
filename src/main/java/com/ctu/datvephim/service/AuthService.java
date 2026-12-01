@@ -21,18 +21,20 @@ import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.NguoiDung;
 import com.ctu.datvephim.model.QuanLy;
 import com.ctu.datvephim.model.TrangThaiTaiKhoan;
+import com.ctu.datvephim.model.snapshot.AccountSnapshot;
 import com.ctu.datvephim.repository.IGenericRepository;
 import com.ctu.datvephim.util.ValidationUtils;
 
 /**
- * Xử lý nghiệp vụ xác thực tài khoản người dùng.
-
- * Lớp cung cấp các chức năng đăng ký khách hàng, đăng nhập, đổi mật khẩu và kiểm tra email đã được đăng ký hay chưa.
- * 
- * Thông tin người dùng được truy xuất và lưu trữ thông qua IGenericRepository.
- * Mật khẩu được băm bằng PBKDF2-HMAC-SHA256 trước khi lưu vào thuộc tính matKhauHash; mật khẩu gốc không được lưu vào Repository.
- * 
- * Các phương thức đăng ký và cập nhật có sử dụng synchronized để phối hợp các lời gọi đi qua cùng một đối tượng AuthService. 
+ * Xử lý nghiệp vụ xác thực và quản lý tài khoản người dùng.
+ *
+ * Thông tin người dùng được lưu trữ thông qua IGenericRepository.
+ * Mật khẩu được băm bằng PBKDF2-HMAC-SHA256 trước khi lưu.
+ *
+ * Monitor Lock của AuthService bảo vệ tính duy nhất của mã và email giữa các thao tác đăng ký, tạo quản lý và cập nhật hồ sơ.
+ *
+ * Monitor Lock của NguoiDung bảo vệ dữ liệu tài khoản và phiên bản xác thực.
+ * Các thao tác PBKDF2 được thực hiện ngoài vùng khóa, sau đó kiểm tra lại điều kiện xác thực trước khi cập nhật hoặc cấp token.
  */
 public class AuthService {
 	private final IGenericRepository<NguoiDung, String> nguoiDungRepository;
@@ -87,23 +89,33 @@ public class AuthService {
      * @throws ValidationException nếu email, số điện thoại, mật khẩu hoặc ngày sinh không hợp lệ
      * @throws IllegalArgumentException nếu dữ liệu chuỗi bắt buộc bị null hoặc để trống
      */
-	public synchronized KhachHang dangKy(String maTaiKhoan, String matKhau, String hoTen, String email, String soDienThoai, 
-			LocalDate ngaySinh, String diaChi, String gioiTinh) throws DuplicateKeyException, ValidationException {
-		String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
-		String tenHopLe = ValidationUtils.kiemTraChuoiBatBuoc(hoTen, "Họ tên");
-		String emailHopLe = kiemTraEmail(email);
-		String soDienThoaiHopLe = kiemTraSoDienThoai(soDienThoai);
-		String diaChiHopLe = ValidationUtils.chuanHoaChuoiTuyChon(diaChi);
-		String gioiTinhHopLe = ValidationUtils.chuanHoaChuoiTuyChon(gioiTinh);
-		kiemTraMatKhauMoi(matKhau);
-        kiemTraNgaySinh(ngaySinh);
-        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
-		// Chỉ băm mật khẩu sau khi toàn bộ dữ liệu đã hợp lệ và không bị trùng.
-		String matKhauHash = taoMatKhauHash(matKhau);
-		KhachHang khachHang = new KhachHang(maHopLe, matKhauHash, TrangThaiTaiKhoan.HOAT_DONG, tenHopLe, emailHopLe, 
-				soDienThoaiHopLe, ngaySinh, diaChiHopLe, gioiTinhHopLe);
-		nguoiDungRepository.save(maHopLe, khachHang);
-		return khachHang;
+	public KhachHang dangKy(String maTaiKhoan, String matKhau, String hoTen, String email,
+	        String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
+	        throws DuplicateKeyException, ValidationException {
+	    String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
+	    String tenHopLe = ValidationUtils.kiemTraChuoiBatBuoc(hoTen, "Họ tên");
+	    String emailHopLe = kiemTraEmail(email);
+	    String soDienThoaiHopLe = kiemTraSoDienThoai(soDienThoai);
+	    String diaChiHopLe = ValidationUtils.chuanHoaChuoiTuyChon(diaChi);
+	    String gioiTinhHopLe = ValidationUtils.chuanHoaChuoiTuyChon(gioiTinh);
+	    kiemTraMatKhauMoi(matKhau);
+	    kiemTraNgaySinh(ngaySinh);
+
+	    synchronized (this) {
+	        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
+	    }
+
+	    // Băm mật khẩu ngoài vùng khóa.
+	    String matKhauHash = taoMatKhauHash(matKhau);
+	    KhachHang khachHang = new KhachHang(maHopLe, matKhauHash, TrangThaiTaiKhoan.HOAT_DONG,
+	            tenHopLe, emailHopLe, soDienThoaiHopLe, ngaySinh, diaChiHopLe, gioiTinhHopLe);
+
+	    synchronized (this) {
+	        // Kiểm tra lại vì một request khác có thể đã đăng ký trong lúc băm mật khẩu.
+	        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
+	        nguoiDungRepository.save(maHopLe, khachHang);
+	    }
+	    return khachHang;
 	}
 	
 	/**
@@ -138,25 +150,32 @@ public class AuthService {
      * @throws ValidationException nếu email, số điện thoại, mật khẩu hoặc ngày sinh không hợp lệ
      * @throws IllegalArgumentException nếu dữ liệu chuỗi bắt buộc bị null hoặc để trống
      */
-    public synchronized QuanLy taoQuanLy(String maTaiKhoan, String matKhau, String hoTen, String email,
-            String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh) throws DuplicateKeyException, ValidationException {
-        String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
-        String tenHopLe = ValidationUtils.kiemTraChuoiBatBuoc(hoTen, "Họ tên");
-        String emailHopLe = kiemTraEmail(email);
-        String soDienThoaiHopLe = kiemTraSoDienThoai(soDienThoai);
-        String diaChiHopLe = ValidationUtils.chuanHoaChuoiTuyChon(diaChi);
-        String gioiTinhHopLe = ValidationUtils.chuanHoaChuoiTuyChon(gioiTinh);
-        kiemTraMatKhauMoi(matKhau);
-        kiemTraNgaySinh(ngaySinh);
-        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
+	public QuanLy taoQuanLy(String maTaiKhoan, String matKhau, String hoTen, String email,
+	        String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
+	        throws DuplicateKeyException, ValidationException {
+	    String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
+	    String tenHopLe = ValidationUtils.kiemTraChuoiBatBuoc(hoTen, "Họ tên");
+	    String emailHopLe = kiemTraEmail(email);
+	    String soDienThoaiHopLe = kiemTraSoDienThoai(soDienThoai);
+	    String diaChiHopLe = ValidationUtils.chuanHoaChuoiTuyChon(diaChi);
+	    String gioiTinhHopLe = ValidationUtils.chuanHoaChuoiTuyChon(gioiTinh);
+	    kiemTraMatKhauMoi(matKhau);
+	    kiemTraNgaySinh(ngaySinh);
 
-        // Tạo hash sau khi kiểm tra xong toàn bộ dữ liệu đầu vào.
-        String matKhauHash = taoMatKhauHash(matKhau);
-        QuanLy quanLy = new QuanLy(maHopLe, matKhauHash, TrangThaiTaiKhoan.HOAT_DONG, tenHopLe, emailHopLe, soDienThoaiHopLe, ngaySinh, diaChiHopLe, gioiTinhHopLe);
+	    synchronized (this) {
+	        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
+	    }
 
-        nguoiDungRepository.save(maHopLe, quanLy);
-        return quanLy;
-    }
+	    String matKhauHash = taoMatKhauHash(matKhau);
+	    QuanLy quanLy = new QuanLy(maHopLe, matKhauHash, TrangThaiTaiKhoan.HOAT_DONG,
+	            tenHopLe, emailHopLe, soDienThoaiHopLe, ngaySinh, diaChiHopLe, gioiTinhHopLe);
+
+	    synchronized (this) {
+	        kiemTraMaVaEmailChuaTonTai(maHopLe, emailHopLe);
+	        nguoiDungRepository.save(maHopLe, quanLy);
+	    }
+	    return quanLy;
+	}
 	
 	/**
 	 * 3. Xác thực thông tin đăng nhập của người dùng.
@@ -177,19 +196,71 @@ public class AuthService {
 	 * @throws AuthenticationException nếu thông tin đăng nhập không đúng hoặc tài khoản không hoạt động
 	 * @throws IllegalArgumentException nếu email null hoặc để trống
 	 */
-	public NguoiDung dangNhap(String email, String matKhau) throws ValidationException, AuthenticationException {
-		String emailHopLe = kiemTraEmail(email);
-		if (matKhau == null || matKhau.isBlank()) 
-			throw new ValidationException("Mật khẩu không được để trống!");
-		
-		NguoiDung nguoiDung = timNguoiDungTheoEmail(emailHopLe);
-		// Dùng cùng thông báo khi email hoặc mật khẩu không đúng
-		if(nguoiDung == null || !xacThucMatKhau(matKhau, nguoiDung.getMatKhauHash()))
-			throw new AuthenticationException("Email hoặc mật khẩu không đúng!");
-		if(!nguoiDung.isTaiKhoanHoatDong())
-			throw new AuthenticationException("Tài khoản hiện không thể đăng nhập!");
-		return nguoiDung;
-	}
+    public NguoiDung dangNhap(String email, String matKhau)
+            throws ValidationException, AuthenticationException {
+        return xacThucDangNhap(email, matKhau).nguoiDung();
+    }
+
+    /**
+     * Kết quả xác thực gắn với phiên bản thông tin đã được kiểm tra.
+     * Không chứa mật khẩu hoặc password hash.
+     */
+    public record KetQuaXacThuc(NguoiDung nguoiDung, String email, long phienBanXacThuc) {}
+
+    /**
+     * Xác thực đăng nhập và ghi nhận phiên bản đã được xác minh.
+     */
+    public KetQuaXacThuc xacThucDangNhap(String email, String matKhau)
+            throws ValidationException, AuthenticationException {
+        String emailHopLe = kiemTraEmail(email);
+        if (matKhau == null || matKhau.isBlank()) {
+            throw new ValidationException("Mật khẩu không được để trống!");
+        }
+        NguoiDung nguoiDung = timNguoiDungTheoEmail(emailHopLe);
+        return xacThuc(nguoiDung, emailHopLe, matKhau);
+    }
+
+    private KetQuaXacThuc xacThuc(NguoiDung nguoiDung, String emailYeuCau, String matKhau)
+            throws AuthenticationException {
+        if (nguoiDung == null) {
+            throw new AuthenticationException("Email hoặc mật khẩu không đúng!");
+        }
+
+        String hash, email;
+        long phienBan;
+        synchronized (nguoiDung) {
+            hash = nguoiDung.getMatKhauHash();
+            email = nguoiDung.getEmail();
+            phienBan = nguoiDung.getPhienBanXacThuc();
+            if (emailYeuCau != null && !emailYeuCau.equalsIgnoreCase(email.trim())) {
+                throw new AuthenticationException("Email hoặc mật khẩu không đúng!");
+            }
+        }
+
+        // PBKDF2 được thực hiện ngoài vùng khóa.
+        if (!xacThucMatKhau(matKhau, hash)) {
+            throw new AuthenticationException("Email hoặc mật khẩu không đúng!");
+        }
+
+        KetQuaXacThuc ketQua = new KetQuaXacThuc(nguoiDung, email, phienBan);
+        synchronized (nguoiDung) {
+            kiemTraLaiXacThuc(ketQua);
+            return ketQua;
+        }
+    }
+
+    /**
+     * Kiểm tra lại dữ liệu xác thực trước khi thực hiện thao tác tiếp theo.
+     * Chỉ gọi khi đang giữ Monitor Lock của tài khoản.
+     */
+    private void kiemTraLaiXacThuc(KetQuaXacThuc ketQua) throws AuthenticationException {
+        NguoiDung nguoiDung = ketQua.nguoiDung();
+        if (!nguoiDung.isTaiKhoanHoatDong()) {
+            throw new AuthenticationException("Tài khoản hiện không thể xác thực!");
+        }
+        if (nguoiDung.getPhienBanXacThuc() != ketQua.phienBanXacThuc() || !Objects.equals(nguoiDung.getEmail(), ketQua.email())) 
+            throw new AuthenticationException("Thông tin xác thực đã thay đổi, vui lòng thử lại!");   
+    }
 	
 	/**
      * 4. Đổi mật khẩu cho tài khoản hiện có.
@@ -201,9 +272,9 @@ public class AuthService {
      * - Mật khẩu mới có ít nhất 8 ký tự và khác mật khẩu hiện tại.
      *
      * Hậu điều kiện:
-     * - Nếu thành công, mật khẩu mới được băm và cập nhật vào Repository theo mã người dùng.
-     * - Mật khẩu gốc không được lưu vào đối tượng hoặc Repository.
-     * - Nếu Repository không cập nhật được, giá trị hash cũ được khôi phục trên đối tượng trong phạm vi có thể và ngoại lệ được ném lại.
+     * - Repository được kiểm tra cập nhật trước khi thay đổi hash và phiên bản xác thực.
+     * - Nếu Repository phát sinh lỗi, hash và phiên bản xác thực cũ được giữ nguyên.
+     * - Khi đổi mật khẩu thành công, các token thuộc phiên bản xác thực cũ mất hiệu lực.
      *
      * @param email email của tài khoản cần đổi mật khẩu
      * @param matKhauCu mật khẩu hiện tại
@@ -213,34 +284,52 @@ public class AuthService {
      * @throws EntityNotFoundException nếu tài khoản không còn tồn tại khi cập nhật Repository
      * @throws IllegalArgumentException nếu email null hoặc để trống
      */
-    public synchronized void doiMatKhau(String email, String matKhauCu, String matKhauMoi) throws ValidationException, AuthenticationException, EntityNotFoundException {
+    public void doiMatKhau(String email, String matKhauCu, String matKhauMoi)
+            throws ValidationException, AuthenticationException, EntityNotFoundException {
         String emailHopLe = kiemTraEmail(email);
-        if (matKhauCu == null || matKhauCu.isBlank()) 
-            throw new ValidationException("Mật khẩu hiện tại không được để trống!");        
-        
-        NguoiDung nguoiDung = timNguoiDungTheoEmail(emailHopLe);
-        if (nguoiDung == null || !xacThucMatKhau(matKhauCu, nguoiDung.getMatKhauHash())) 
-            throw new AuthenticationException("Email hoặc mật khẩu hiện tại không đúng!");       
-        if (!nguoiDung.isTaiKhoanHoatDong()) 
-            throw new AuthenticationException("Tài khoản hiện không thể đổi mật khẩu!");
-        
+        kiemTraMatKhauHienTai(matKhauCu);
+        doiMatKhauNoiBo(timNguoiDungTheoEmail(emailHopLe), emailHopLe, matKhauCu, matKhauMoi);
+    }
+
+    /**
+     * Đổi mật khẩu theo mã bất biến của tài khoản đã đăng nhập.
+     */
+    public void doiMatKhauTheoMa(String maTaiKhoan, String matKhauCu, String matKhauMoi)
+            throws ValidationException, AuthenticationException, EntityNotFoundException {
+        String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
+        kiemTraMatKhauHienTai(matKhauCu);
+        NguoiDung nguoiDung = nguoiDungRepository.findById(maHopLe)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản: " + maHopLe));
+        doiMatKhauNoiBo(nguoiDung, null, matKhauCu, matKhauMoi);
+    }
+
+    private static void kiemTraMatKhauHienTai(String matKhauCu) throws ValidationException {
+        if (matKhauCu == null || matKhauCu.isBlank()) {
+            throw new ValidationException("Mật khẩu hiện tại không được để trống!");
+        }
+    }
+
+    private void doiMatKhauNoiBo(NguoiDung nguoiDung, String emailYeuCau, String matKhauCu, String matKhauMoi)
+            throws ValidationException, AuthenticationException, EntityNotFoundException {
+        KetQuaXacThuc ketQua = xacThuc(nguoiDung, emailYeuCau, matKhauCu);
         kiemTraMatKhauMoi(matKhauMoi);
-        if (xacThucMatKhau(matKhauMoi, nguoiDung.getMatKhauHash())) 
+
+        String hashCu;
+        synchronized (nguoiDung) {
+            kiemTraLaiXacThuc(ketQua);
+            hashCu = nguoiDung.getMatKhauHash();
+        }
+
+        if (xacThucMatKhau(matKhauMoi, hashCu)) {
             throw new ValidationException("Mật khẩu mới phải khác mật khẩu hiện tại!");
-        
-        String hashCu = nguoiDung.getMatKhauHash();
+        }
         String hashMoi = taoMatKhauHash(matKhauMoi);
-        nguoiDung.capNhatMatKhauHash(hashMoi);
-        try {
+
+        synchronized (nguoiDung) {
+            kiemTraLaiXacThuc(ketQua);
+            // Repository lưu cùng tham chiếu, xác nhận update trước khi thay đổi hash.
             nguoiDungRepository.update(nguoiDung.getId(), nguoiDung);
-        } catch (EntityNotFoundException | RuntimeException loiGoc) {
-            // Khôi phục hash cũ nếu thao tác lưu hash mới thất bại.
-            try {
-                nguoiDung.capNhatMatKhauHash(hashCu);
-            } catch (RuntimeException loiHoanTac) {
-                loiGoc.addSuppressed(loiHoanTac);
-            }
-            throw loiGoc;
+            nguoiDung.capNhatMatKhauHash(hashMoi);
         }
     }
     
@@ -261,8 +350,7 @@ public class AuthService {
      * - Email được chuẩn hóa thành chữ thường.
      * - Số điện thoại được chuẩn hóa về dạng bắt đầu bằng 0.
      * - Mã tài khoản, trạng thái và hash mật khẩu không thay đổi.
-     * - Nếu cập nhật Repository thất bại, các thông tin cũ được khôi phục trên đối tượng
-     *   trong phạm vi có thể và ngoại lệ được ném lại.
+     * - Nếu cập nhật Repository thất bại, các thông tin cũ được khôi phục trên đối tượng trong phạm vi có thể và ngoại lệ được ném lại.
      *
      * @param maTaiKhoan mã tài khoản cần cập nhật, thường lấy từ phiên đăng nhập đã xác thực
      * @param hoTen họ tên mới
@@ -277,50 +365,71 @@ public class AuthService {
      * @throws ValidationException nếu email, số điện thoại hoặc ngày sinh không hợp lệ
      * @throws IllegalArgumentException nếu dữ liệu chuỗi bắt buộc bị null hoặc để trống
      */
-    public synchronized NguoiDung capNhatThongTinCaNhan(String maTaiKhoan, String hoTen, String email,
-            String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh) throws EntityNotFoundException, DuplicateKeyException, ValidationException {
+    public NguoiDung capNhatThongTinCaNhan(String maTaiKhoan, String hoTen, String email,
+            String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
+            throws EntityNotFoundException, DuplicateKeyException, ValidationException {
+        return capNhatHoSoNoiBo(maTaiKhoan, hoTen, email, soDienThoai, ngaySinh, diaChi, gioiTinh).nguoiDung();
+    }
+
+    /**
+     * Cập nhật hồ sơ và trả về snapshot tại thời điểm hoàn thành nghiệp vụ.
+     */
+    public AccountSnapshot capNhatThongTinCaNhanSnapshot(String maTaiKhoan, String hoTen, String email,
+            String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
+            throws EntityNotFoundException, DuplicateKeyException, ValidationException {
+        return capNhatHoSoNoiBo(maTaiKhoan, hoTen, email, soDienThoai, ngaySinh, diaChi, gioiTinh).snapshot();
+    }
+
+    private record KetQuaCapNhatHoSo(NguoiDung nguoiDung, AccountSnapshot snapshot) {}
+
+    /**
+     * Bảo vệ tính duy nhất của email và tính nhất quán của toàn bộ hồ sơ.
+     */
+    private synchronized KetQuaCapNhatHoSo capNhatHoSoNoiBo(String maTaiKhoan, String hoTen, String email,
+            String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
+            throws EntityNotFoundException, DuplicateKeyException, ValidationException {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maTaiKhoan, "Mã tài khoản");
-        NguoiDung nguoiDung = nguoiDungRepository.findById(maHopLe).orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản: " + maHopLe));
-        // Kiểm tra và chuẩn hóa toàn bộ dữ liệu trước khi thay đổi đối tượng.
+        NguoiDung nguoiDung = nguoiDungRepository.findById(maHopLe)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài khoản: " + maHopLe));
+
         String tenHopLe = ValidationUtils.kiemTraChuoiBatBuoc(hoTen, "Họ tên");
         String emailHopLe = kiemTraEmail(email);
         String soDienThoaiHopLe = kiemTraSoDienThoai(soDienThoai);
         String diaChiHopLe = ValidationUtils.chuanHoaChuoiTuyChon(diaChi);
         String gioiTinhHopLe = ValidationUtils.chuanHoaChuoiTuyChon(gioiTinh);
         kiemTraNgaySinh(ngaySinh);
+
         NguoiDung nguoiDungTheoEmail = timNguoiDungTheoEmail(emailHopLe);
-        if (nguoiDungTheoEmail != null && !maHopLe.equals(nguoiDungTheoEmail.getId())) 
-            throw new DuplicateKeyException("Email đã được tài khoản khác sử dụng!");        
-        // Lưu lại dữ liệu cũ để có thể hoàn tác nếu Repository cập nhật thất bại.
-        String tenCu = nguoiDung.getHoTen();
-        String emailCu = nguoiDung.getEmail();
-        String soDienThoaiCu = nguoiDung.getSoDienThoai();
-        LocalDate ngaySinhCu = nguoiDung.getNgaySinh();
-        String diaChiCu = nguoiDung.getDiaChi();
-        String gioiTinhCu = nguoiDung.getGioiTinh();
-        
-        nguoiDung.setHoTen(tenHopLe);
-        nguoiDung.setEmail(emailHopLe);
-        nguoiDung.setSoDienThoai(soDienThoaiHopLe);
-        nguoiDung.setNgaySinh(ngaySinh);
-        nguoiDung.setDiaChi(diaChiHopLe);
-        nguoiDung.setGioiTinh(gioiTinhHopLe);
-        try {
-            nguoiDungRepository.update(maHopLe, nguoiDung);
-        } catch (EntityNotFoundException | RuntimeException loiGoc) {
-            try {
-                nguoiDung.setHoTen(tenCu);
-                nguoiDung.setEmail(emailCu);
-                nguoiDung.setSoDienThoai(soDienThoaiCu);
-                nguoiDung.setNgaySinh(ngaySinhCu);
-                nguoiDung.setDiaChi(diaChiCu);
-                nguoiDung.setGioiTinh(gioiTinhCu);
-            } catch (RuntimeException loiHoanTac) {
-                loiGoc.addSuppressed(loiHoanTac);
-            }
-            throw loiGoc;
+        if (nguoiDungTheoEmail != null && !maHopLe.equals(nguoiDungTheoEmail.getId())) {
+            throw new DuplicateKeyException("Email đã được tài khoản khác sử dụng!");
         }
-        return nguoiDung;
+
+        synchronized (nguoiDung) {
+            AccountSnapshot hoSoCu = AccountSnapshot.from(nguoiDung);
+            try {
+                nguoiDung.setHoTen(tenHopLe);
+                nguoiDung.setEmail(emailHopLe);
+                nguoiDung.setSoDienThoai(soDienThoaiHopLe);
+                nguoiDung.setNgaySinh(ngaySinh);
+                nguoiDung.setDiaChi(diaChiHopLe);
+                nguoiDung.setGioiTinh(gioiTinhHopLe);
+                nguoiDungRepository.update(maHopLe, nguoiDung);
+            } catch (EntityNotFoundException | RuntimeException loiGoc) {
+                try {
+                    nguoiDung.setHoTen(hoSoCu.hoTen());
+                    nguoiDung.setEmail(hoSoCu.email());
+                    nguoiDung.setSoDienThoai(hoSoCu.soDienThoai());
+                    nguoiDung.setNgaySinh(hoSoCu.ngaySinh());
+                    nguoiDung.setDiaChi(hoSoCu.diaChi());
+                    nguoiDung.setGioiTinh(hoSoCu.gioiTinh());
+                } catch (RuntimeException loiHoanTac) {
+                    if (loiGoc != loiHoanTac)
+                        loiGoc.addSuppressed(loiHoanTac);
+                }
+                throw loiGoc;
+            }
+            return new KetQuaCapNhatHoSo(nguoiDung, AccountSnapshot.from(nguoiDung));
+        }
     }
 	
     /**
@@ -377,9 +486,11 @@ public class AuthService {
      * @param email email đã được chuẩn hóa
      * @return người dùng tìm thấy hoặc null nếu không tìm thấy
      */
-    private NguoiDung timNguoiDungTheoEmail(String email) {
-        List<? extends NguoiDung> ketQua = nguoiDungRepository.findAllBy(nguoiDung -> nguoiDung.getEmail() != null && email.equalsIgnoreCase(nguoiDung.getEmail().trim()));
-        if (ketQua.isEmpty()) 
+    private synchronized NguoiDung timNguoiDungTheoEmail(String email) {
+        List<? extends NguoiDung> ketQua = nguoiDungRepository.findAllBy(
+                nguoiDung -> nguoiDung.getEmail() != null
+                        && email.equalsIgnoreCase(nguoiDung.getEmail().trim()));
+        if (ketQua.isEmpty())
             return null;
         return ketQua.get(0);
     }

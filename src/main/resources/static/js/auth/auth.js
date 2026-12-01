@@ -1,4 +1,5 @@
 import { authApi } from '../api/authApi.js'
+import { userApi } from '../api/userApi.js'
 
 import {
     subscribeUnauthorized,
@@ -138,6 +139,35 @@ export function getSession() {
     return { ...currentSession }
 }
 
+/**
+ * Xác minh phiên qua API bảo vệ, không tự điều hướng hoặc gửi lại request ghi.
+ */
+export async function verifySession(session = getSession()) {
+    if (!session || getSession()?.accessToken !== session.accessToken) return null
+
+    const token = session.accessToken
+    try {
+        const profile = await userApi.getProfile(token, {
+            signal: AbortSignal.timeout(10000)
+        })
+        const active = getSession()
+        if (active?.accessToken !== token) return null
+
+        if (profile?.maTaiKhoan !== active.maTaiKhoan || profile?.vaiTro !== active.vaiTro
+                || profile?.trangThaiTaiKhoan !== 'HOAT_DONG') {
+            clearSession(token, 'invalid')
+            return null
+        }
+        return active
+    } catch (error) {
+        if (getSession()?.accessToken !== token) return null
+        if (error.status === 401 && error.error === 'UNAUTHENTICATED') {
+            clearSession(token, 'rejected')
+            return null
+        }
+        throw error
+    }
+}
 
 /**
  * Kiểm tra trạng thái đăng nhập cục bộ.
@@ -254,21 +284,29 @@ subscribeUnauthorized(rejectedToken => {
 
 scheduleExpirationCheck()
 
+let checkingToken = null
 
-window.addEventListener('focus', () => {
-
-    getSession()
-
+/**
+ * Xác minh lại phiên khi người dùng quay về cửa sổ hoặc tab hiện tại.
+ */
+async function recheckVisibleSession() {
+    const session = getSession()
     scheduleExpirationCheck()
-})
+    if (!session || checkingToken === session.accessToken) return
 
+    const token = session.accessToken
+    checkingToken = token
+    try {
+        await verifySession(session)
+    } catch {
+        // Mất kết nối hoặc 403 không chứng minh token bị thu hồi.
+    } finally {
+        if (checkingToken === token) checkingToken = null
+    }
+}
+
+window.addEventListener('focus', recheckVisibleSession)
 
 document.addEventListener('visibilitychange', () => {
-
-    if (document.visibilityState === 'visible') {
-
-        getSession()
-
-        scheduleExpirationCheck()
-    }
+    if (document.visibilityState === 'visible') recheckVisibleSession()
 })

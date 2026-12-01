@@ -1,11 +1,9 @@
 package com.ctu.datvephim.dto.response;
 
 import java.time.LocalDate;
-import java.util.Objects;
 
-import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.model.NguoiDung;
-import com.ctu.datvephim.model.TrangThaiTaiKhoan;
+import com.ctu.datvephim.model.snapshot.AccountSnapshot;
 
 /**
  * DTO phản hồi thông tin tài khoản người dùng an toàn cho client.
@@ -25,22 +23,18 @@ public class AccountResponse {
     private final String trangThaiTaiKhoan;
     private final Integer diemTichLuy;
 
-    private AccountResponse(NguoiDung nguoiDung) {
-        Objects.requireNonNull(nguoiDung, "Người dùng không được null!");
-        TrangThaiTaiKhoan trangThai = nguoiDung.getTrangThaiTaiKhoan();
-
-        this.maTaiKhoan = nguoiDung.getId();
-        this.hoTen = nguoiDung.getHoTen();
-        this.email = nguoiDung.getEmail();
-        this.soDienThoai = nguoiDung.getSoDienThoai();
-        this.ngaySinh = nguoiDung.getNgaySinh();
-        this.diaChi = nguoiDung.getDiaChi();
-        this.gioiTinh = nguoiDung.getGioiTinh();
-        this.vaiTro = nguoiDung.getVaiTro();
-        this.trangThaiTaiKhoan = trangThai != null ? trangThai.name() : null;
-        this.diemTichLuy = (nguoiDung instanceof KhachHang khachHang)
-                ? khachHang.getDiemTichLuy()
-                : null;
+    private AccountResponse(AccountSnapshot snapshot) {
+        this.maTaiKhoan = snapshot.maTaiKhoan();
+        this.hoTen = snapshot.hoTen();
+        this.email = snapshot.email();
+        this.soDienThoai = snapshot.soDienThoai();
+        this.ngaySinh = snapshot.ngaySinh();
+        this.diaChi = snapshot.diaChi();
+        this.gioiTinh = snapshot.gioiTinh();
+        this.vaiTro = snapshot.vaiTro();
+        this.trangThaiTaiKhoan = snapshot.trangThaiTaiKhoan() != null
+                ? snapshot.trangThaiTaiKhoan().name() : null;
+        this.diemTichLuy = snapshot.diemTichLuy();
     }
 
     /**
@@ -51,7 +45,14 @@ public class AccountResponse {
      * @throws NullPointerException nếu nguoiDung là null
      */
     public static AccountResponse from(NguoiDung nguoiDung) {
-        return new AccountResponse(nguoiDung);
+        return fromSnapshot(AccountSnapshot.from(nguoiDung));
+    }
+    
+    /**
+     * Chuyển snapshot đã được tạo an toàn thành DTO phản hồi.
+     */
+    public static AccountResponse fromSnapshot(AccountSnapshot snapshot) {
+        return new AccountResponse(snapshot);
     }
 
     public String getMaTaiKhoan() {

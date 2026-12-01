@@ -16,15 +16,17 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.ctu.datvephim.model.NguoiDung;
 import com.ctu.datvephim.repository.IGenericRepository;
+import com.ctu.datvephim.exception.AuthenticationException;
+import com.ctu.datvephim.service.AuthService.KetQuaXacThuc;
 
 /**
- * Dịch vụ quản lý phiên đăng nhập bằng Bearer Token ngẫu nhiên lưu trong bộ nhớ.
+ * Quản lý phiên đăng nhập bằng Bearer Token ngẫu nhiên lưu trong bộ nhớ.
  *
- * Quy ước bảo mật:
- * - Sinh token ngẫu nhiên 32 byte bằng {@link SecureRandom} (mã hóa Base64 URL-safe), không phải JWT.
- * - Chỉ lưu giá trị băm SHA-256 của token làm khóa trong {@link ConcurrentHashMap}, không lưu token gốc.
- * - Mỗi phiên chỉ lưu mã tài khoản và thời điểm hết hạn (mặc định 2 giờ = 7200 giây), không lưu mật khẩu.
- * - Tự động dọn dẹp phiên hết hạn khi tạo phiên mới và thu hồi sạch phiên của tài khoản bị khóa/xóa.
+ * Token được sinh bằng SecureRandom và chỉ lưu giá trị băm SHA-256.
+ * Mỗi phiên chứa mã tài khoản, phiên bản xác thực và thời điểm hết hạn.
+ * Token chỉ hợp lệ khi tài khoản còn hoạt động và phiên bản xác thực khớp.
+ * Phiên hết hạn được dọn khi cấp token mới hoặc khi được kiểm tra.
+ * Thay đổi mật khẩu hoặc trạng thái tài khoản làm mất hiệu lực các phiên cũ.
  */
 public class SessionTokenService {
 
@@ -70,65 +72,79 @@ public class SessionTokenService {
     }
 
     /**
-     * Tạo mới một Bearer Token cho người dùng đang hoạt động và lưu bản băm SHA-256 của token.
-     *
-     * @param nguoiDung người dùng đã xác thực thành công
-     * @return chuỗi Bearer Token ngẫu nhiên (chỉ trả về một lần cho client)
-     * @throws NullPointerException nếu nguoiDung là null
-     * @throws IllegalStateException nếu tài khoản không ở trạng thái hoạt động
+     * Cấp token cho tài khoản đã được tin cậy bởi mã nội bộ.
+     * Không sử dụng phương thức này trong API đăng nhập.
      */
     public String taoToken(NguoiDung nguoiDung) {
         Objects.requireNonNull(nguoiDung, "Người dùng không được null!");
-        if (!nguoiDung.isTaiKhoanHoatDong()) {
-            throw new IllegalStateException("Không thể cấp token cho tài khoản không hoạt động!");
+        synchronized (nguoiDung) {
+            if (!nguoiDung.isTaiKhoanHoatDong()
+                    || nguoiDungRepository.findById(nguoiDung.getId()).orElse(null) != nguoiDung) {
+                throw new IllegalStateException("Không thể cấp token cho tài khoản không hợp lệ!");
+            }
+            return taoTokenNoiBo(nguoiDung, nguoiDung.getPhienBanXacThuc());
         }
+    }
 
+    /**
+     * Chỉ cấp token nếu phiên bản đã xác thực vẫn còn hợp lệ.
+     */
+    public String taoTokenSauXacThuc(KetQuaXacThuc ketQua) throws AuthenticationException {
+        NguoiDung nguoiDung = ketQua.nguoiDung();
+        synchronized (nguoiDung) {
+            if (nguoiDungRepository.findById(nguoiDung.getId()).orElse(null) != nguoiDung
+                    || !nguoiDung.isTaiKhoanHoatDong()
+                    || nguoiDung.getPhienBanXacThuc() != ketQua.phienBanXacThuc()
+                    || !Objects.equals(nguoiDung.getEmail(), ketQua.email())) {
+                throw new AuthenticationException("Thông tin xác thực đã thay đổi, vui lòng đăng nhập lại!");
+            }
+            return taoTokenNoiBo(nguoiDung, ketQua.phienBanXacThuc());
+        }
+    }
+
+    /**
+     * Sinh và lưu token khi đang giữ Monitor Lock của tài khoản.
+     */
+    private String taoTokenNoiBo(NguoiDung nguoiDung, long phienBan) {
         donDepPhienHetHan();
         Instant hetHanLuc = clock.instant().plus(thoiHanToken);
-        ThongTinPhien thongTinPhien = new ThongTinPhien(nguoiDung.getId(), hetHanLuc);
-
-        String token;
-        String tokenHash;
+        ThongTinPhien phien = new ThongTinPhien(nguoiDung.getId(), phienBan, hetHanLuc);
+        String token, tokenHash;
         do {
             token = sinhChuoiNgauNhien();
             tokenHash = bamSha256(token);
-        } while (danhSachPhien.putIfAbsent(tokenHash, thongTinPhien) != null);
-
+        } while (danhSachPhien.putIfAbsent(tokenHash, phien) != null);
         return token;
     }
 
     /**
-     * Xác thực Bearer Token và trả về đối tượng người dùng hiện tại nếu phiên còn hợp lệ.
-     *
-     * Token hết hạn sẽ bị xóa khỏi bộ nhớ; tài khoản đã bị xóa hoặc bị khóa/ngừng hoạt động
-     * sẽ bị từ chối và toàn bộ token của tài khoản đó sẽ bị thu hồi ngay lập tức.
-     *
-     * @param token chuỗi token lấy từ header Authorization
-     * @return Optional chứa người dùng hợp lệ, hoặc Optional rỗng nếu token không hợp lệ/hết hạn
+     * Xác thực token dựa trên thời hạn, tài khoản và phiên bản xác thực.
      */
     public Optional<NguoiDung> xacThucToken(String token) {
-        if (token == null || token.isBlank()) {
+        if (token == null || token.isBlank())
             return Optional.empty();
-        }
 
         String tokenHash = bamSha256(token.trim());
         ThongTinPhien phien = danhSachPhien.get(tokenHash);
-        if (phien == null) {
+        if (phien == null)
             return Optional.empty();
-        }
 
-        if (!phien.hetHanLuc().isAfter(clock.instant())) {
+        NguoiDung nguoiDung = nguoiDungRepository.findById(phien.maTaiKhoan()).orElse(null);
+        if (nguoiDung == null) {
             danhSachPhien.remove(tokenHash, phien);
             return Optional.empty();
         }
 
-        Optional<NguoiDung> nguoiDungOpt = nguoiDungRepository.findById(phien.maTaiKhoan());
-        if (nguoiDungOpt.isEmpty() || !nguoiDungOpt.get().isTaiKhoanHoatDong()) {
-            thuHoiTatCaTokenCuaTaiKhoan(phien.maTaiKhoan());
-            return Optional.empty();
+        synchronized (nguoiDung) {
+            if (danhSachPhien.get(tokenHash) != phien || !phien.hetHanLuc().isAfter(clock.instant())
+                    || !nguoiDung.isTaiKhoanHoatDong()
+                    || nguoiDung.getPhienBanXacThuc() != phien.phienBanXacThuc()
+                    || nguoiDungRepository.findById(phien.maTaiKhoan()).orElse(null) != nguoiDung) {
+                danhSachPhien.remove(tokenHash, phien);
+                return Optional.empty();
+            }
+            return Optional.of(nguoiDung);
         }
-
-        return nguoiDungOpt;
     }
 
     /**
@@ -144,16 +160,38 @@ public class SessionTokenService {
     }
 
     /**
-     * Thu hồi toàn bộ token đang hoạt động của một tài khoản (ví dụ sau khi đổi mật khẩu hoặc khóa tài khoản).
-     *
-     * @param maTaiKhoan mã tài khoản cần thu hồi tất cả phiên
+     * Vô hiệu hóa tất cả phiên hiện tại và kết quả xác thực cũ của tài khoản.
      */
     public void thuHoiTatCaTokenCuaTaiKhoan(String maTaiKhoan) {
-        if (maTaiKhoan == null || maTaiKhoan.isBlank()) {
+        if (maTaiKhoan == null || maTaiKhoan.isBlank())
             return;
-        }
+
         String maHopLe = maTaiKhoan.trim();
-        danhSachPhien.entrySet().removeIf(entry -> maHopLe.equals(entry.getValue().maTaiKhoan()));
+        nguoiDungRepository.findById(maHopLe).ifPresent(nguoiDung -> {
+            synchronized (nguoiDung) {
+                nguoiDung.voHieuHoaPhien();
+                danhSachPhien.entrySet().removeIf(entry ->
+                        maHopLe.equals(entry.getValue().maTaiKhoan()));
+            }
+        });
+    }
+    
+    /**
+     * Dọn các token thuộc phiên bản cũ mà không thu hồi token mới hợp lệ.
+     */
+    public void donDepTokenLoiThoi(String maTaiKhoan) {
+        if (maTaiKhoan == null || maTaiKhoan.isBlank())
+            return;
+
+        String maHopLe = maTaiKhoan.trim();
+        nguoiDungRepository.findById(maHopLe).ifPresent(nguoiDung -> {
+            synchronized (nguoiDung) {
+                long phienBan = nguoiDung.getPhienBanXacThuc();
+                danhSachPhien.entrySet().removeIf(entry ->
+                        maHopLe.equals(entry.getValue().maTaiKhoan())
+                        && entry.getValue().phienBanXacThuc() != phienBan);
+            }
+        });
     }
 
     /**
@@ -210,8 +248,7 @@ public class SessionTokenService {
     }
 
     /**
-     * Thông tin tối thiểu lưu cho mỗi phiên đăng nhập (không chứa mật khẩu hoặc hash mật khẩu).
+     * Thông tin tối thiểu của một phiên đăng nhập.
      */
-    private record ThongTinPhien(String maTaiKhoan, Instant hetHanLuc) {
-    }
+    private record ThongTinPhien(String maTaiKhoan, long phienBanXacThuc, Instant hetHanLuc) {}
 }

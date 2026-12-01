@@ -2,6 +2,8 @@ package com.ctu.datvephim.security;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -20,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -159,7 +162,11 @@ class AuthSecurityIntegrationTest {
         mockMvc.perform(get("/api/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token1))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.maTaiKhoan").value(maTaiKhoan));
+                .andExpect(jsonPath("$.maTaiKhoan").value(maTaiKhoan))
+                .andExpect(jsonPath("$.matKhau").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.matKhauHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.accessToken").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.phienBanXacThuc").doesNotHaveJsonPath());
 
         // 4. Cập nhật hồ sơ cá nhân bao gồm đổi email -> token hiện tại vẫn hợp lệ (A13)
         String updateBody = """
@@ -306,16 +313,160 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
     }
+    
+    @Test
+    @DisplayName("API tài khoản và đăng xuất từ chối request chưa xác thực")
+    void apiTaiKhoanYeuCauXacThuc() throws Exception {
+        String[] endpoints = {
+            "GET /api/users/me",
+            "PUT /api/users/me",
+            "PUT /api/users/me/password",
+            "POST /api/auth/logout"
+        };
 
+        for (String endpoint : endpoints) {
+            String[] parts = endpoint.split(" ", 2);
+
+            for (String token : new String[] {null, "invalid-token"}) {
+                var builder = request(HttpMethod.valueOf(parts[0]), parts[1]);
+
+                if (token != null) {
+                    builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                }
+                if ("PUT".equals(parts[0])) {
+                    builder.contentType(MediaType.APPLICATION_JSON).content("{}");
+                }
+
+                mockMvc.perform(builder)
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("API tra cứu công khai không phụ thuộc trạng thái đăng nhập và vai trò")
+    void apiCongKhaiKhongPhuThuocVaiTro() throws Exception {
+        authService.dangKy("KH001", "MatKhau123!", "Khach hang",
+                "customer@example.com", "0912345678", null, null, null);
+
+        authService.taoQuanLy("QL001", "MatKhau123!", "Quan ly",
+                "manager@example.com", "0987654321", null, null, null);
+
+        String tokenKh = dangNhapLayToken("customer@example.com", "MatKhau123!");
+        String tokenQl = dangNhapLayToken("manager@example.com", "MatKhau123!");
+
+        String[] endpoints = {
+            "/api/movies",
+            "/api/movies/P-KHONG-TON-TAI",
+            "/api/movies/P-KHONG-TON-TAI/showtimes",
+            "/api/showtimes/available",
+            "/api/showtimes/SC-KHONG-TON-TAI",
+            "/api/showtimes/SC-KHONG-TON-TAI/seats",
+            "/api/movies/P-KHONG-TON-TAI/reviews"
+        };
+
+        for (String endpoint : endpoints) {
+            for (String token : new String[] {null, "invalid-token", tokenKh, tokenQl}) {
+                var builder = get(endpoint);
+                if (token != null) {
+                    builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+                }
+
+                int httpStatus = mockMvc.perform(builder).andReturn().getResponse().getStatus();
+                assertTrue(httpStatus == 200 || httpStatus == 404,
+                        endpoint + " không được bị chặn bởi xác thực hoặc phân quyền");
+            }
+        }
+    }
+    
+    @Test
+    @DisplayName("Quản lý có thể quản lý hồ sơ, đăng xuất và đổi mật khẩu an toàn")
+    void quanLyQuanLyHoSoVaPhien() throws Exception {
+        authService.taoQuanLy("QL001", "MatKhau123!", "Quan ly",
+                "manager@example.com", "0912345678", null, null, null);
+
+        String tokenA = dangNhapLayToken("manager@example.com", "MatKhau123!");
+        String tokenB = dangNhapLayToken("manager@example.com", "MatKhau123!");
+
+        mockMvc.perform(get("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maTaiKhoan").value("QL001"))
+                .andExpect(jsonPath("$.vaiTro").value("QUAN_LY"))
+                .andExpect(jsonPath("$.matKhauHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.matKhau").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.accessToken").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.phienBanXacThuc").doesNotHaveJsonPath());
+
+        String updateBody = """
+                {
+                    "hoTen": "Quan ly moi",
+                    "email": "manager-new@example.com",
+                    "soDienThoai": "0987654321"
+                }
+                """;
+
+        mockMvc.perform(put("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("manager-new@example.com"))
+                .andExpect(jsonPath("$.vaiTro").value("QUAN_LY"));
+
+        // Đăng xuất một phiên không ảnh hưởng phiên còn lại.
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB))
+                .andExpect(status().isOk());
+
+        String changeBody = """
+                {
+                    "matKhauCu": "MatKhau123!",
+                    "matKhauMoi": "MatKhauMoi456!"
+                }
+                """;
+
+        mockMvc.perform(put("/api/users/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON).content(changeBody))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHENTICATED"));
+
+        String tokenMoi = dangNhapLayToken("manager-new@example.com", "MatKhauMoi456!");
+        mockMvc.perform(get("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenMoi))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vaiTro").value("QUAN_LY"));
+    }
+    
     private String dangNhapLayToken(String email, String matKhau) throws Exception {
         String body = "{\"email\":\"" + email + "\",\"matKhau\":\"" + matKhau + "\"}";
+
         MvcResult result = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(7200))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.matKhau").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.matKhauHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.phienBanXacThuc").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.nguoiDung").doesNotHaveJsonPath())
                 .andReturn();
+
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
         return json.get("accessToken").asString();
     }

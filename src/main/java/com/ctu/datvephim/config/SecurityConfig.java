@@ -31,11 +31,11 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Cấu hình Spring Security cho REST API stateless sử dụng Bearer Token.
  *
- * Quy tắc phân quyền Bước III:
- * - Công khai: tra cứu phim, tra cứu suất chiếu, xem tình trạng ghế, đăng ký và đăng nhập.
- * - Yêu cầu đăng nhập (KHACH_HANG hoặc QUAN_LY): đăng xuất, xem/cập nhật hồ sơ và đổi mật khẩu.
- * - Chỉ vai trò KHACH_HANG: tạo đơn, xem lịch sử/chi tiết và hủy đơn đặt vé.
- * - Lỗi 401 và 403 trong Filter Chain trả JSON theo đúng cấu trúc {@link ApiErrorResponse}.
+ * Tài nguyên tĩnh và API tra cứu được truy cập công khai.
+ * API hồ sơ và quản lý phiên yêu cầu tài khoản đã xác thực.
+ * API đặt vé, quản lý đơn và ghi đánh giá chỉ dành cho KHACH_HANG.
+ * API quản lý phim, phòng, ghế và suất chiếu chỉ dành cho QUAN_LY.
+ * Các lỗi 401 và 403 được trả về theo cấu trúc ApiErrorResponse.
  */
 @Configuration
 @EnableWebSecurity

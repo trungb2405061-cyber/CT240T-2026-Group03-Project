@@ -224,4 +224,42 @@ class SessionTokenServiceTest {
         assertFalse(pwd.toString().contains("NewSecret2!"));
         assertFalse(res.toString().contains("super-secret-token-value"));
     }
+    
+    @Test
+    @DisplayName("CurrentUserService từ chối principal không đúng hợp đồng")
+    void currentUserServiceTuChoiPrincipalKhongChuan() {
+        List<Object> principals = List.of(khachHang1, "KH001");
+
+        for (Object principal : principals) {
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated(
+                            principal, null, List.of(new SimpleGrantedAuthority("ROLE_KHACH_HANG"))));
+
+            assertThrows(AuthenticationCredentialsNotFoundException.class,
+                    () -> currentUserService.layNguoiDungHienTai());
+        }
+    }
+    
+    @Test
+    @DisplayName("CurrentUserService từ chối tài khoản không tồn tại hoặc vai trò không khớp")
+    void currentUserServiceTuChoiTaiKhoanKhongHopLe() {
+        AuthenticatedUser saiVaiTro = new AuthenticatedUser("KH001", "QUAN_LY");
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        saiVaiTro, null, List.of(new SimpleGrantedAuthority("ROLE_QUAN_LY"))));
+
+        assertThrows(AuthenticationCredentialsNotFoundException.class,
+                () -> currentUserService.layNguoiDungHienTai());
+
+        AuthenticatedUser dungVaiTro = new AuthenticatedUser("KH001", "KHACH_HANG");
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(
+                        dungVaiTro, null, List.of(new SimpleGrantedAuthority("ROLE_KHACH_HANG"))));
+
+        assertEquals("KH001", currentUserService.layMaTaiKhoanHienTai());
+
+        nguoiDungRepository.deleteById("KH001");
+        assertThrows(AuthenticationCredentialsNotFoundException.class,
+                () -> currentUserService.layNguoiDungHienTai());
+    }
 }
