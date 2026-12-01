@@ -1,0 +1,208 @@
+/* ========================================
+   TRANG QUẢN LÝ PHIM – CSS RIÊNG (TV1)
+   Tái sử dụng biến CSS từ global.css và admin.css
+   ======================================== */
+
+.admin-toolbar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.admin-filter-select {
+    min-width: 190px;
+}
+
+.movie-title-cell {
+    font-weight: 600;
+    color: var(--color-dark);
+}
+
+.movie-submeta {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.82rem;
+    color: var(--color-muted);
+    font-weight: 400;
+}
+
+.movie-genre-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.movie-genre-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--color-secondary);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.movie-actions-cell {
+    min-width: 240px;
+}
+
+.movie-actions-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* ========================================
+   BIỂU MẪU THÊM / CẬP NHẬT PHIM
+   ======================================== */
+
+.movie-form-header,
+.movie-detail-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.movie-form-header h2,
+.movie-detail-header h2 {
+    margin-bottom: 4px;
+}
+
+.form-control[readonly] {
+    background: var(--color-background);
+    color: var(--color-muted);
+    cursor: not-allowed;
+}
+
+.form-hint {
+    margin-top: 4px;
+    font-size: 0.82rem;
+    color: var(--color-muted);
+}
+
+.genre-editor-section {
+    padding: 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-background);
+}
+
+.genre-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.genre-editor-header .form-label {
+    margin-bottom: 0;
+}
+
+.genre-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.genre-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) minmax(150px, 1.4fr) minmax(160px, 1.8fr) auto;
+    gap: 10px;
+    align-items: center;
+}
+
+.movie-rating-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-background);
+    font-size: 0.9rem;
+}
+
+.movie-rating-summary strong {
+    color: var(--color-dark);
+}
+
+/* ========================================
+   KHUNG XEM CHI TIẾT PHIM
+   ======================================== */
+
+.movie-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+.movie-detail-item {
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-background);
+}
+
+.movie-detail-label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--color-muted);
+    margin-bottom: 4px;
+}
+
+.movie-detail-value {
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--color-dark);
+    word-break: break-word;
+}
+
+.movie-detail-block {
+    margin-bottom: 14px;
+}
+
+.movie-detail-block h3 {
+    font-size: 0.94rem;
+    margin-bottom: 6px;
+}
+
+.movie-detail-block p {
+    margin-bottom: 0;
+    white-space: pre-line;
+}
+
+/* ========================================
+   RESPONSIVE
+   ======================================== */
+
+@media (max-width: 900px) {
+    .movie-detail-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .genre-row {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    .movie-detail-grid,
+    .genre-row {
+        grid-template-columns: 1fr;
+    }
+
+    .movie-actions-cell {
+        min-width: 200px;
+    }
+}

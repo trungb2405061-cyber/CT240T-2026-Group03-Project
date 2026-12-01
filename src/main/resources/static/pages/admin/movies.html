@@ -10,6 +10,7 @@
 
     <link rel="stylesheet" href="/css/global.css">
     <link rel="stylesheet" href="/css/admin.css">
+    <link rel="stylesheet" href="/css/admin-movies.css">
 </head>
 
 <body data-auth-required>
@@ -22,7 +23,7 @@
             <section class="page-heading">
                 <h1>Quản lý phim</h1>
                 <p class="muted-text">
-                    Trang giữ chỗ phục vụ kiểm tra điều hướng và phân quyền QUAN_LY (sẽ được hoàn thiện trong Đợt 2 – TV1).
+                    Thêm phim mới, cập nhật thông tin, ngừng kinh doanh hoặc mở lại kinh doanh phim.
                 </p>
             </section>
 
@@ -35,19 +36,252 @@
             </nav>
 
             <section id="admin-content"
-                     class="card"
+                     class="page-section"
                      data-private
                      hidden>
-                <h2>Chức năng đang được triển khai</h2>
-                <p class="muted-text">
-                    Giao diện và REST API quản lý phim sẽ được tích hợp ở nhánh <code>feature/admin-movie-management</code>.
-                </p>
+
+                <!-- Biểu mẫu thêm / cập nhật phim -->
+                <article id="movie-form-card" class="card" hidden>
+                    <div class="movie-form-header">
+                        <div>
+                            <h2 id="movie-form-title">Thêm phim mới</h2>
+                            <p id="movie-form-subtitle" class="muted-text">
+                                Nhập đầy đủ thông tin bắt buộc để thêm phim ở trạng thái đang kinh doanh.
+                            </p>
+                        </div>
+                        <button id="close-form-btn"
+                                class="btn btn-outline btn-small"
+                                type="button">
+                            Đóng biểu mẫu
+                        </button>
+                    </div>
+
+                    <div id="movie-rating-summary"
+                         class="movie-rating-summary"
+                         hidden>
+                        <span>
+                            Trạng thái hiện tại:
+                            <strong id="movie-form-status-text">-</strong>
+                        </span>
+                        <span>
+                            Điểm xếp hạng:
+                            <strong id="movie-form-rating-text">0.0</strong>
+                        </span>
+                        <span>
+                            Số lượng đánh giá:
+                            <strong id="movie-form-review-count-text">0</strong>
+                        </span>
+                    </div>
+
+                    <form id="movie-form" novalidate>
+                        <div class="admin-form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="movie-code">
+                                    Mã phim *
+                                </label>
+                                <input id="movie-code"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="50"
+                                       placeholder="Ví dụ: P003"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-title">
+                                    Tên phim *
+                                </label>
+                                <input id="movie-title"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="200"
+                                       placeholder="Nhập tên phim"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-release-date">
+                                    Ngày phát hành *
+                                </label>
+                                <input id="movie-release-date"
+                                       class="form-control"
+                                       type="date"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-duration">
+                                    Thời lượng (phút) *
+                                </label>
+                                <input id="movie-duration"
+                                       class="form-control"
+                                       type="number"
+                                       min="1"
+                                       step="1"
+                                       placeholder="Ví dụ: 120"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-director">
+                                    Đạo diễn *
+                                </label>
+                                <input id="movie-director"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="120"
+                                       placeholder="Nhập tên đạo diễn"
+                                       required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="movie-country">
+                                    Quốc gia *
+                                </label>
+                                <input id="movie-country"
+                                       class="form-control"
+                                       type="text"
+                                       maxlength="100"
+                                       placeholder="Ví dụ: Việt Nam"
+                                       required>
+                            </div>
+
+                            <div class="form-group admin-form-full">
+                                <label class="form-label" for="movie-description">
+                                    Mô tả
+                                </label>
+                                <textarea id="movie-description"
+                                          class="form-control"
+                                          rows="3"
+                                          placeholder="Mô tả tóm tắt nội dung phim"></textarea>
+                            </div>
+
+                            <div class="form-group admin-form-full">
+                                <div class="genre-editor-section">
+                                    <div class="genre-editor-header">
+                                        <span class="form-label">Danh sách thể loại</span>
+                                        <button id="add-genre-btn"
+                                                class="btn btn-outline btn-small"
+                                                type="button">
+                                            + Thêm thể loại
+                                        </button>
+                                    </div>
+                                    <div id="genre-rows" class="genre-rows"></div>
+                                    <p class="form-hint">
+                                        Mỗi dòng thể loại gồm mã thể loại, tên thể loại và mô tả (không bắt buộc).
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="form-group admin-form-full">
+                                <label class="form-label" for="movie-actors">
+                                    Danh sách diễn viên
+                                </label>
+                                <textarea id="movie-actors"
+                                          class="form-control"
+                                          rows="2"
+                                          placeholder="Nhập tên diễn viên, ngăn cách bằng dấu phẩy hoặc xuống dòng"></textarea>
+                                <p class="form-hint">
+                                    Ví dụ: Diễn viên A, Diễn viên B
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="button-group">
+                            <button id="movie-submit-btn"
+                                    class="btn btn-primary"
+                                    type="submit">
+                                Lưu phim
+                            </button>
+                            <button id="movie-cancel-btn"
+                                    class="btn btn-outline"
+                                    type="button">
+                                Hủy
+                            </button>
+                        </div>
+                    </form>
+                </article>
+
+                <!-- Khung xem chi tiết phim -->
+                <article id="movie-detail-card" class="card" hidden>
+                    <div class="movie-detail-header">
+                        <div>
+                            <h2 id="detail-title">Chi tiết phim</h2>
+                            <p id="detail-subtitle" class="muted-text"></p>
+                        </div>
+                        <div class="button-group">
+                            <button id="detail-edit-btn"
+                                    class="btn btn-primary btn-small"
+                                    type="button">
+                                Chỉnh sửa phim này
+                            </button>
+                            <button id="detail-close-btn"
+                                    class="btn btn-outline btn-small"
+                                    type="button">
+                                Đóng
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="detail-grid" class="movie-detail-grid"></div>
+                    <div id="detail-extra"></div>
+                </article>
+
+                <!-- Danh sách toàn bộ phim -->
+                <article class="card">
+                    <div class="admin-toolbar">
+                        <div>
+                            <h2>Danh sách phim</h2>
+                            <p class="muted-text">
+                                Hiển thị toàn bộ phim bao gồm cả phim đang kinh doanh và đã ngừng kinh doanh.
+                            </p>
+                        </div>
+                        <div class="admin-toolbar-actions">
+                            <select id="status-filter"
+                                    class="form-control admin-filter-select"
+                                    aria-label="Lọc theo trạng thái kinh doanh">
+                                <option value="ALL">Tất cả trạng thái</option>
+                                <option value="ACTIVE">Đang kinh doanh</option>
+                                <option value="INACTIVE">Ngừng kinh doanh</option>
+                            </select>
+                            <button id="open-create-form-btn"
+                                    class="btn btn-primary"
+                                    type="button">
+                                + Thêm phim
+                            </button>
+                            <button id="reload-movies-btn"
+                                    class="btn btn-outline"
+                                    type="button">
+                                Tải lại
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="admin-table-wrapper">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã phim</th>
+                                    <th>Tên phim</th>
+                                    <th>Thời lượng</th>
+                                    <th>Thể loại</th>
+                                    <th>Đánh giá</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="movies-table-body"></tbody>
+                        </table>
+                    </div>
+                </article>
+
                 <div class="button-group">
                     <a href="/pages/admin/index.html"
                        class="btn btn-secondary">
                         Quay lại khu vực quản lý
                     </a>
                 </div>
+
             </section>
 
         </div>
@@ -56,7 +290,7 @@
     <footer id="app-footer"></footer>
 
     <script type="module"
-            src="/js/pages/admin/placeholder.js">
+            src="/js/pages/admin/movies.js">
     </script>
 
 </body>
