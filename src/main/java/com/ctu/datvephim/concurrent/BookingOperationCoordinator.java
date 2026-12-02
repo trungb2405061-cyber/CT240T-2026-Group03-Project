@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * Quy ước thứ tự khóa bắt buộc:
  * 1. BookingOperationCoordinator (Read/Write Lock)
  * 2. Khóa hóa đơn (nếu nghiệp vụ cần)
- * 3. Khóa ghế theo thứ tự cố định
+ * 3. Khóa ghế theo chỉ số stripe tăng dần
  * 4. Giải phóng khóa theo thứ tự ngược lại trong khối finally
  * 5. Phát sự kiện Observer sau khi toàn bộ khóa đã được giải phóng
  */
