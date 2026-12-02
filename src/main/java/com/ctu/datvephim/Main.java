@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import com.ctu.datvephim.concurrent.BackgroundNotificationService;
+import com.ctu.datvephim.concurrent.BookingOperationCoordinator;
 import com.ctu.datvephim.concurrent.ConsoleNotificationHandler;
 import com.ctu.datvephim.concurrent.NotificationType;
 import com.ctu.datvephim.exception.SeatUnavailableException;
@@ -86,12 +87,15 @@ public class Main {
                 )
         );
 
-        // 6. Khởi tạo tất cả Service.
+        // 6. Khởi tạo bộ điều phối khóa dùng chung và tất cả Service.
+        BookingOperationCoordinator coordinator =
+                new BookingOperationCoordinator();
+
         AuthService authService =
                 new AuthService(nguoiDungRepo);
 
         MovieService movieService =
-                new MovieService(phimRepo, suatRepo);
+                new MovieService(phimRepo, suatRepo, coordinator);
 
         PhongChieuService phongService =
                 new PhongChieuService(
@@ -107,7 +111,7 @@ public class Main {
 
         BookingService bookingService =
                 new BookingService(
-                        hoaDonRepo, veRepo, suatRepo, publisher
+                        hoaDonRepo, veRepo, suatRepo, publisher, coordinator
                 );
 
         DanhGiaService danhGiaService =
