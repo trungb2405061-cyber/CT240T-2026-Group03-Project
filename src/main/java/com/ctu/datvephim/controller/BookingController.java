@@ -1,5 +1,6 @@
 package com.ctu.datvephim.controller;
 
+import com.ctu.datvephim.model.snapshot.BookingSnapshot;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,7 +20,6 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.exception.SeatUnavailableException;
-import com.ctu.datvephim.model.HoaDon;
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.security.CurrentUserService;
 import com.ctu.datvephim.service.BookingService;
@@ -76,10 +76,10 @@ public class BookingController {
         KhachHang khachHang =currentUserService.layKhachHangHienTai();
 
         // 3. Gọi nghiệp vụ đặt vé có sẵn
-        HoaDon hoaDon = bookingService.taoDonDatVe(khachHang,request.maSuatChieu().trim(),danhSachMaGhe);
-
+        BookingSnapshot snapshot = bookingService.taoDonDatVeSnapshot(khachHang, request.maSuatChieu().trim(), danhSachMaGhe);
+       
         // 4. Chuyển HoaDon thành BookingResponse
-        BookingResponse response =BookingResponse.from(hoaDon);
+        BookingResponse response = BookingResponse.from(snapshot);
 
         // 5. Trả HTTP 201 Created
         return ResponseEntity.status(HttpStatus.CREATED).body(response);

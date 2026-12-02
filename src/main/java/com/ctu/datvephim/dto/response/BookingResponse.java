@@ -1,5 +1,6 @@
 package com.ctu.datvephim.dto.response;
 
+import com.ctu.datvephim.model.snapshot.BookingSnapshot;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,19 +36,27 @@ public class BookingResponse {
             throw new IllegalArgumentException("Hóa đơn phải có ít nhất một vé!");
         }
         this.maDon = hoaDon.getMaHoaDon();
-
         // Một đơn chỉ chứa vé của cùng một suất chiếu.
         this.maSuatChieu =veTrongDon.get(0).getSuatChieu().getMaSuatChieu();
-
         this.maKhachHang =hoaDon.getKhachHang().getId();
-
         this.ngayTao = hoaDon.getNgayTao();
-
         this.trangThai =hoaDon.getTrangThai().name();
-
         this.tongTien = hoaDon.getTongTien();
-
         this.danhSachVe =veTrongDon.stream().map(BookedTicketResponse::from).toList();
+    }
+    private BookingResponse(BookingSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Snapshot hóa đơn không được null!");
+        this.maDon = snapshot.maDon();
+        this.maSuatChieu = snapshot.maSuatChieu();
+        this.maKhachHang = snapshot.maKhachHang();
+        this.ngayTao = snapshot.ngayTao();
+        this.trangThai = snapshot.trangThai();
+        this.tongTien = snapshot.tongTien();
+        this.danhSachVe = snapshot.danhSachVe().stream().map(BookedTicketResponse::from).toList();
+    }
+
+    public static BookingResponse from(BookingSnapshot snapshot) {
+        return new BookingResponse(snapshot);
     }
 
     /**

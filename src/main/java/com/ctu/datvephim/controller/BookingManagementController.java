@@ -1,5 +1,6 @@
 package com.ctu.datvephim.controller;
 
+import com.ctu.datvephim.model.snapshot.BookingSnapshot;
 import java.util.List;
 import java.util.Objects;
 
@@ -14,7 +15,6 @@ import com.ctu.datvephim.dto.response.BookingResponse;
 import com.ctu.datvephim.exception.BookingNotAllowedException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.InvalidRequestParameterException;
-import com.ctu.datvephim.model.HoaDon;
 import com.ctu.datvephim.model.KhachHang;
 import com.ctu.datvephim.security.CurrentUserService;
 import com.ctu.datvephim.service.BookingService;
@@ -52,13 +52,10 @@ public class BookingManagementController {
      */
     @GetMapping("/me")
     public ResponseEntity<List<BookingResponse>> layLichSuDatVe() {
-        // Không nhận mã khách hàng từ client.
-        KhachHang khachHang = currentUserService.layKhachHangHienTai();
-
-        // Service đã lọc theo chủ đơn và sắp xếp mới nhất trước.
-        List<HoaDon> danhSachDon = bookingService.layLichSuDatVe(khachHang.getId());
-        List<BookingResponse> response = danhSachDon.stream().map(BookingResponse::from).toList();
-        return ResponseEntity.ok(response);
+    	KhachHang khachHang = currentUserService.layKhachHangHienTai();
+    	List<BookingSnapshot> danhSachDon = bookingService.layLichSuDatVeSnapshot(khachHang.getId());
+    	List<BookingResponse> response = danhSachDon.stream().map(BookingResponse::from).toList();
+    	return ResponseEntity.ok(response);
     }
 
     /**
@@ -72,9 +69,9 @@ public class BookingManagementController {
      */
     @GetMapping("/{maDon}")
     public ResponseEntity<BookingResponse> layChiTietDon(@PathVariable("maDon") String maDon) throws EntityNotFoundException {
-        KhachHang khachHang = currentUserService.layKhachHangHienTai();
-        HoaDon hoaDon = layDonThuocKhachHang(maDon, khachHang);
-        return ResponseEntity.ok(BookingResponse.from(hoaDon));
+    	KhachHang khachHang = currentUserService.layKhachHangHienTai();
+    	BookingSnapshot snapshot = layDonThuocKhachHang(maDon, khachHang);
+    	return ResponseEntity.ok(BookingResponse.from(snapshot));
     }
 
     /**
@@ -89,14 +86,12 @@ public class BookingManagementController {
      */
     @PostMapping("/{maDon}/cancel")
     public ResponseEntity<BookingResponse> huyDonDatVe(@PathVariable("maDon") String maDon) throws EntityNotFoundException, BookingNotAllowedException {
-        KhachHang khachHang = currentUserService.layKhachHangHienTai();
-        // Kiểm tra đơn có thuộc khách hàng không.
-        HoaDon hoaDon = layDonThuocKhachHang(maDon, khachHang);
-        // BookingService tự kiểm tra lại bên trong cơ chế khóa.
-        bookingService.huyDonDatVe(hoaDon.getMaHoaDon(), khachHang);
-        // Đọc lại đơn sau khi nghiệp vụ hủy thành công.
-        HoaDon donSauKhiHuy = bookingService.layChiTietDon(hoaDon.getMaHoaDon());
-        return ResponseEntity.ok(BookingResponse.from(donSauKhiHuy));
+    	KhachHang khachHang = currentUserService.layKhachHangHienTai();
+    	BookingSnapshot hoaDon = layDonThuocKhachHang(maDon, khachHang);
+    	bookingService.huyDonDatVe(hoaDon.maDon(), khachHang);
+    	BookingSnapshot donSauKhiHuy = bookingService.layChiTietDonSnapshot(hoaDon.maDon());
+    	if (!donSauKhiHuy.maKhachHang().equals(khachHang.getId())) throw new EntityNotFoundException("Không tìm thấy đơn đặt vé");
+    	return ResponseEntity.ok(BookingResponse.from(donSauKhiHuy));
     }
 
     /**
@@ -104,14 +99,10 @@ public class BookingManagementController {
      *
      * Không tiết lộ đơn của khách hàng khác.
      */
-    private HoaDon layDonThuocKhachHang(String maDon, KhachHang khachHang) throws EntityNotFoundException {
-        if (maDon == null || maDon.isBlank()) 
-            throw new InvalidRequestParameterException("Mã đơn không được để trống");
-        
-        HoaDon hoaDon = bookingService.layChiTietDon(maDon.trim());
-        if (!hoaDon.getKhachHang().getId().equals(khachHang.getId())) 
-            throw new EntityNotFoundException("Không tìm thấy đơn đặt vé");
-    
-        return hoaDon;
+    private BookingSnapshot layDonThuocKhachHang(String maDon, KhachHang khachHang) throws EntityNotFoundException {
+        if (maDon == null || maDon.isBlank()) throw new InvalidRequestParameterException("Mã đơn không được để trống");
+        BookingSnapshot snapshot = bookingService.layChiTietDonSnapshot(maDon.trim());
+        if (!snapshot.maKhachHang().equals(khachHang.getId())) throw new EntityNotFoundException("Không tìm thấy đơn đặt vé");
+        return snapshot;
     }
 }

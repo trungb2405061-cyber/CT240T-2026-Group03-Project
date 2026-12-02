@@ -1,5 +1,5 @@
 package com.ctu.datvephim.dto.response;
-
+import com.ctu.datvephim.model.snapshot.TicketSnapshot;
 import java.math.BigDecimal;
 import java.util.Objects;
 
@@ -26,6 +26,17 @@ public class BookedTicketResponse {
         this.maGhe = ve.getGhe().getMaGhe();
         this.giaVe = ve.getGiaVe();
         this.trangThai = ve.getTrangThai().name();
+    }
+    private BookedTicketResponse(TicketSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Snapshot vé không được null!");
+        this.maVe = snapshot.maVe();
+        this.maGhe = snapshot.maGhe();
+        this.giaVe = snapshot.giaVe();
+        this.trangThai = snapshot.trangThai();
+    }
+
+    public static BookedTicketResponse from(TicketSnapshot snapshot) {
+        return new BookedTicketResponse(snapshot);
     }
 
     /**
