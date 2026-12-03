@@ -1,7 +1,7 @@
 
 import { initLayout } from '../components/layout.js'
 import { showStatus, clearStatus } from '../components/statusMessage.js'
-import { getSession } from '../auth/auth.js'
+import { getSession, verifySession } from '../auth/auth.js'
 import { requireAuth, redirectToLogin } from '../auth/authGuard.js'
 import { getShowtimeDetail, getShowtimeSeats } from '../api/showtimeApi.js'
 import { createBooking, getMyBookings } from '../api/bookingApi.js'
@@ -17,6 +17,10 @@ const estimatedTotal = document.getElementById('estimated-total')
 const confirmButton = document.getElementById('confirm-booking')
 const reloadButton = document.getElementById('reload-seats')
 const bookingResult = document.getElementById('booking-result')
+const uncertainBookingPanel = document.getElementById('uncertain-booking-panel')
+const retryUncertainBookingButton = document.getElementById('retry-uncertain-booking')
+const continueAfterUncertainButton = document.getElementById('continue-after-uncertain')
+const PENDING_BOOKING_PREFIX = 'cinema.pending-booking.'
 const params = new URLSearchParams(window.location.search)
 const maSuatChieu = (params.get('maSuatChieu') || '').trim()
 
@@ -31,6 +35,8 @@ let selectionVersion = 0
 let bookingOutcomeUncertain = false
 let bookingResultSessionToken = null
 let activeBookingToken = null
+let activeBookingAccountId = null
+let pendingBookingCheck = null
 
 /** Xóa kết quả đặt vé thuộc phiên đăng nhập trước. */
 function clearBookingResult() {
@@ -38,27 +44,62 @@ function clearBookingResult() {
     bookingResult.hidden = true
     bookingResultSessionToken = null
 }
+function pendingBookingStorageKey(maTaiKhoan) {
+    return `${PENDING_BOOKING_PREFIX}${encodeURIComponent(maTaiKhoan)}:${encodeURIComponent(maSuatChieu)}`
+}
+function savePendingBookingCheck(check) {
+    try { sessionStorage.setItem(pendingBookingStorageKey(check.maTaiKhoan), JSON.stringify(check)); 
+		return true 
+	}catch { 
+		return false 
+	}
+	
+}
+function restorePendingBookingCheck(session = getSession()) {
+    if (!session?.maTaiKhoan || !maSuatChieu) return null
+    try {
+        const raw = sessionStorage.getItem(pendingBookingStorageKey(session.maTaiKhoan))
+        if (!raw) return null
+        const check = JSON.parse(raw)
+        const valid = check.maTaiKhoan === session.maTaiKhoan && check.maSuatChieu === maSuatChieu 
+		&& Array.isArray(check.danhSachMaGhe) && check.danhSachMaGhe.length > 0 
+		&& (check.danhSachMaDonTruocDo === null || Array.isArray(check.danhSachMaDonTruocDo)) 
+		&& Number.isFinite(check.thoiDiemBatDau)
+        return valid ? check : null
+    } catch { return null }
+}
+function removePendingBookingCheck(maTaiKhoan) {
+    if (!maTaiKhoan) return
+    try { 
+		sessionStorage.removeItem(pendingBookingStorageKey(maTaiKhoan)) 
+	} catch {}
+    if (pendingBookingCheck?.maTaiKhoan === maTaiKhoan) pendingBookingCheck = null
+}
+function refreshPendingBookingState(session = getSession()) {
+    pendingBookingCheck = restorePendingBookingCheck(session)
+    bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+    uncertainBookingPanel.hidden = !bookingOutcomeUncertain
+    updateConfirmButton()
+}
 
 // Không giữ kết quả đơn đặt vé khi người dùng đổi tài khoản hoặc đăng xuất.
 window.addEventListener('auth:changed', () => {
     selectionVersion++
     const session = getSession()
-
-    if (bookingResultSessionToken && session?.accessToken !== bookingResultSessionToken) {
-        clearBookingResult()
-    }
-
-    if (activeBookingToken && session?.accessToken !== activeBookingToken) {
+    if (bookingResultSessionToken && session?.accessToken !== bookingResultSessionToken) clearBookingResult()
+    const requestTokenChanged = Boolean(activeBookingToken && session?.accessToken !== activeBookingToken)
+    if (requestTokenChanged) {
         selectedSeatIds.clear()
         seatDataFresh = false
-        bookingOutcomeUncertain = true
-        updateConfirmButton()
-        renderSeats()
-        showStatus(pageStatus, 'info', 'Phiên đăng nhập đã thay đổi trong khi đang đặt vé. Không sử dụng tiếp dữ liệu cũ; hãy tải lại trang sau khi xác minh phiên.')
+        showStatus(pageStatus, 'info', 'Phiên đăng nhập đã thay đổi trong khi đặt vé. Không sử dụng tiếp dữ liệu cũ; hãy kiểm tra lại kết quả đặt vé bằng đúng tài khoản đã thực hiện thao tác.')
     } else {
         selectedSeatIds.clear()
-        renderSeats()
     }
+    pendingBookingCheck = restorePendingBookingCheck(session)
+    bookingOutcomeUncertain = Boolean(pendingBookingCheck) || Boolean(requestTokenChanged && session?.maTaiKhoan === activeBookingAccountId)
+    uncertainBookingPanel.hidden = !bookingOutcomeUncertain
+    updateConfirmButton()
+    renderSeats()
 })
 
 // 2. HIỂN THỊ THÔNG TIN SUẤT CHIẾU
@@ -194,16 +235,16 @@ async function loadInitialData() {
 }
 
 // 9. KIỂM TRA VÀ HIỂN THỊ KẾT QUẢ ĐẶT VÉ
-function isValidBookingResponse(booking, requestedSeatIds) {
-    if (!booking || typeof booking.maDon !== 'string' || !booking.maDon.trim() || booking.maSuatChieu !== maSuatChieu || typeof booking.ngayTao !== 'string' || !booking.ngayTao || typeof booking.trangThai !== 'string' || !booking.trangThai || !Array.isArray(booking.danhSachVe) || !Number.isFinite(Number(booking.tongTien))) return false
-
+function isValidBookingResponse(booking, requestedSeatIds, expectedAccountId) {
+    if (!booking || typeof booking.maDon !== 'string' || !booking.maDon.trim() || booking.maKhachHang 
+		!== expectedAccountId || booking.maSuatChieu !== maSuatChieu || typeof booking.ngayTao !== 'string' 
+		|| !Number.isFinite(Date.parse(booking.ngayTao)) || booking.trangThai !== 'CHUA_THANH_TOAN' 
+		|| !Array.isArray(booking.danhSachVe) || booking.tongTien == null || booking.tongTien === '' 
+		|| !Number.isFinite(Number(booking.tongTien))) return false
     if (booking.danhSachVe.length !== requestedSeatIds.length) return false
-
     const returnedSeatIds = new Set(booking.danhSachVe.map(ticket => ticket?.maGhe))
-
     if (returnedSeatIds.size !== requestedSeatIds.length) return false
-
-    return requestedSeatIds.every(maGhe => returnedSeatIds.has(maGhe)) && booking.danhSachVe.every(ticket => ticket && typeof ticket.maVe === 'string' && typeof ticket.maGhe === 'string' && typeof ticket.trangThai === 'string' && Number.isFinite(Number(ticket.giaVe)))
+    return requestedSeatIds.every(maGhe => returnedSeatIds.has(maGhe)) && booking.danhSachVe.every(ticket => ticket && typeof ticket.maVe === 'string' && typeof ticket.maGhe === 'string' && ticket.trangThai === 'DA_DAT' && Number.isFinite(Number(ticket.giaVe)))
 }
 
 function showBookingResult(booking, expectedToken) {
@@ -241,7 +282,8 @@ function showBookingResult(booking, expectedToken) {
     if (Array.isArray(booking.danhSachVe)) {
         booking.danhSachVe.forEach(ticket => {
             const item = document.createElement('li')
-            item.textContent = `Mã vé: ${ticket.maVe} | Mã ghế: ${ticket.maGhe} | Giá vé: ${formatCurrency(ticket.giaVe)} | Trạng thái: ${ticket.trangThai}`
+            item.textContent = `Mã vé: ${ticket.maVe} | Mã ghế: ${ticket.maGhe} 
+			| Giá vé: ${formatCurrency(ticket.giaVe)} | Trạng thái: ${ticket.trangThai}`
             ticketList.append(item)
         })
     }
@@ -266,98 +308,128 @@ function showBookingResult(booking, expectedToken) {
     bookingResult.scrollIntoView({ behavior: 'smooth', block: 'start' })
     return true
 }
+function showPossibleBookingMatch(booking, expectedToken) {
+    if (getSession()?.accessToken !== expectedToken) {
+        clearBookingResult()
+        return false
+    }
+    bookingResult.replaceChildren()
+    bookingResultSessionToken = expectedToken
+    const heading = document.createElement('h2')
+    heading.textContent = 'Tìm thấy một đơn có thông tin phù hợp'
+    const warning = document.createElement('p')
+    warning.textContent = 'Đơn này có cùng suất chiếu và danh sách ghế với yêu cầu trước đó. Tuy nhiên, chưa thể khẳng định chắc chắn đây chính là đơn được tạo bởi request vừa gửi.'
+    const orderId = document.createElement('p')
+    orderId.textContent = `Mã đơn cần kiểm tra: ${booking.maDon}`
+    const detailLink = document.createElement('a')
+    detailLink.className = 'btn btn-secondary'
+    detailLink.textContent = 'Kiểm tra đơn này'
+    detailLink.href = `/pages/booking-detail.html?${new URLSearchParams({ maDon: booking.maDon })}`
+    bookingResult.append(heading, warning, orderId, detailLink)
+    bookingResult.hidden = false
+    bookingResult.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return true
+}
 
 // 10. CHỤP DANH SÁCH ĐƠN TRƯỚC KHI ĐẶT VÉ
-/** Lấy các mã đơn hiện có để đối chiếu nếu response POST bị mất. */
+/**
+ * Lấy các mã đơn hiện có trước khi đặt vé.
+ *
+ * Nếu mất kết nối trước khi gửi POST, phải dừng
+ * để tránh gửi yêu cầu khi không thể kiểm tra kết quả.
+ */
 async function captureExistingBookingIds(token) {
     try {
         const history = await getMyBookings(token)
-        if (!Array.isArray(history)) return null
-        return new Set(history.map(booking => booking.maDon).filter(Boolean))
+        if (!Array.isArray(history)) {
+            return null
+        }
+        return new Set( history .map(booking => booking.maDon) .filter(Boolean))
     } catch (error) {
-        if ((error.status === 401 && error.error === 'UNAUTHENTICATED') || error.status === 403 || error.error === 'FORBIDDEN') throw error
+        // Không gửi POST nếu chưa thể kết nối backend.
+        if ( error.status === 0 && error.error === 'NETWORK_ERROR') {
+            throw error
+        }
+
+        if ((error.status === 401 && error.error === 'UNAUTHENTICATED') 
+			|| error.status === 403|| error.error === 'FORBIDDEN' ) {
+            throw error
+        }
+        // Các lỗi đọc dữ liệu khác vẫn cho phép tiếp tục
+        // với khả năng đối chiếu lịch sử bị hạn chế.
         return null
     }
 }
 
 // 11. ĐỐI CHIẾU ĐƠN KHI REQUEST MẤT KẾT NỐI
 /** Chỉ nhận diện đơn mới nếu khớp chính xác suất chiếu và toàn bộ ghế đã gửi. */
-function findNewMatchingBooking(history, previousBookingIds, requestedSeatIds) {
-    if (!(previousBookingIds instanceof Set) || !Array.isArray(history) || requestedSeatIds.length === 0) return null
-
+function findNewMatchingBookings(history, previousBookingIds, requestedSeatIds, requestStartedAt, requestAccountId) {
+    if (!(previousBookingIds instanceof Set) || !Array.isArray(history) || requestedSeatIds.length === 0 || !Number.isFinite(requestStartedAt) || !requestAccountId) return []
     const requestedSet = new Set(requestedSeatIds)
-    if (requestedSet.size !== requestedSeatIds.length) return null
-
-    const matches = history.filter(booking => {
-        if (!booking.maDon || previousBookingIds.has(booking.maDon) || booking.maSuatChieu !== maSuatChieu || booking.trangThai !== 'CHUA_THANH_TOAN' || !Array.isArray(booking.danhSachVe)) return false
-
+    if (requestedSet.size !== requestedSeatIds.length) return []
+    return history.filter(booking => {
+        if (!booking || !booking.maDon || previousBookingIds.has(booking.maDon) 
+			|| booking.maKhachHang !== requestAccountId || booking.maSuatChieu !== maSuatChieu 
+			|| booking.trangThai !== 'CHUA_THANH_TOAN' || !Array.isArray(booking.danhSachVe)) 
+				return false
+        const createdAt = Date.parse(booking.ngayTao)
+        if (!Number.isFinite(createdAt) || createdAt < requestStartedAt - 60000) return false
+        if (!booking.danhSachVe.every(ticket => ticket && ticket.trangThai === 'DA_DAT')) return false
         const returnedSeatIds = new Set(booking.danhSachVe.map(ticket => ticket.maGhe))
         return returnedSeatIds.size === requestedSet.size && [...requestedSet].every(maGhe => returnedSeatIds.has(maGhe))
     })
-
-    return matches.length === 1 ? matches[0] : null
 }
 
 /** Đối chiếu lịch sử khi không xác định được backend đã xử lý POST hay chưa; tuyệt đối không gửi lại POST. */
-async function recoverUncertainBooking(requestedSeatIds, token, previousBookingIds) {
-    bookingOutcomeUncertain = true
-    updateConfirmButton()
+async function recoverUncertainBooking(requestedSeatIds, token, previousBookingIds, requestStartedAt = 
+	pendingBookingCheck?.thoiDiemBatDau, requestAccountId = pendingBookingCheck?.maTaiKhoan) {
+	bookingOutcomeUncertain = true
+	uncertainBookingPanel.hidden = false
+	updateConfirmButton()
 
     let history = null
 
     try {
         history = await getMyBookings(token)
         if (!Array.isArray(history)) history = null
-    } catch (error) {
-        if (error.status === 401 && error.error === 'UNAUTHENTICATED') {
-            redirectToLogin('session-expired')
-            return
-        }
-    }
+	} catch (error) {
+	    if (error.status === 401 && error.error === 'UNAUTHENTICATED' && getSession()?.accessToken === token) {
+	        redirectToLogin('session-expired')
+	        return
+	    }
+	}
 
-    if (getSession()?.accessToken !== token) {
-        clearBookingResult()
-        showStatus(pageStatus, 'error', 'Phiên đăng nhập đã thay đổi trong khi đặt vé nên không thể xác minh kết quả bằng tài khoản hiện tại. Vui lòng tải lại trang và kiểm tra trạng thái ghế trước khi tiếp tục.')
-        return
-    }
-
-    const matchedBooking = findNewMatchingBooking(history, previousBookingIds, requestedSeatIds)
-
-    if (matchedBooking) {
-        if (!showBookingResult(matchedBooking, token)) return
-
-        activeBookingToken = null
-        selectedSeatIds.clear()
-        bookingOutcomeUncertain = false
-        showStatus(pageStatus, 'success', 'Đã xác nhận đơn đặt vé trong lịch sử.')
-
-        try {
-            await fetchSeatData(false)
-        } catch {
-            showStatus(pageStatus, 'success', 'Đã xác nhận đơn đặt vé nhưng chưa thể tải lại sơ đồ ghế.')
-        }
-
-        return
-    }
-
+	if (getSession()?.accessToken !== token) {
+	    clearBookingResult()
+	    refreshPendingBookingState(getSession())
+	    showStatus(pageStatus, 'error', 'Phiên đăng nhập đã thay đổi. Hãy đăng nhập lại đúng tài khoản đã thực hiện yêu cầu trước đó để tiếp tục đối chiếu kết quả.')
+	    return
+	}
+	const matchedBookings = findNewMatchingBookings(history, previousBookingIds, 
+		requestedSeatIds, requestStartedAt, requestAccountId)
+	if (matchedBookings.length === 1) {
+	    if (!showPossibleBookingMatch(matchedBookings[0], token)) return
+	    bookingOutcomeUncertain = true
+	    uncertainBookingPanel.hidden = false
+	    updateConfirmButton()
+	    showStatus(pageStatus, 'error', 'Tìm thấy một đơn có thông tin phù hợp trong lịch sử, nhưng chưa thể khẳng định đó chính là request trước đó. Vui lòng kiểm tra chi tiết đơn trước khi tiếp tục.')
+	    try { await fetchSeatData(true) } catch {}
+	    return
+	}
     let removedCount = 0
     let seatReloadFailed = false
-
     try {
         removedCount = await fetchSeatData(true)
     } catch {
         seatReloadFailed = true
     }
-
     bookingOutcomeUncertain = true
     updateConfirmButton()
-
     let message
-
-    if (history === null) message = 'Không thể kiểm tra lịch sử đặt vé. Chưa xác định được request trước đó đã thành công hay chưa.'
-    else if (previousBookingIds === null) message = 'Đã tải lịch sử nhưng không có dữ liệu đối chiếu trước request. Chưa thể xác nhận kết quả đặt vé.'
-    else message = 'Không tìm thấy đơn mới khớp với yêu cầu vừa gửi. Chưa thể kết luận thao tác đặt vé thất bại.'
-
+	if (history === null) message = 'Không thể kiểm tra lịch sử đặt vé. Chưa xác định được request trước đó đã thành công hay chưa.'
+	else if (previousBookingIds === null) message = 'Đã tải lịch sử nhưng không có dữ liệu đối chiếu trước request. Chưa thể xác nhận kết quả đặt vé.'
+	else if (matchedBookings.length > 1) message = 'Có nhiều đơn mới cùng phù hợp với yêu cầu. Không thể xác định đơn nào thuộc request trước đó.'
+	else message = 'Không tìm thấy đơn mới khớp với yêu cầu vừa gửi. Chưa thể kết luận thao tác đặt vé thất bại.'
     if (removedCount > 0) message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
     if (seatReloadFailed) message += ' Không thể tải lại sơ đồ ghế.'
 
@@ -443,76 +515,71 @@ function handleBookingError(error) {
 
     showStatus(pageStatus, 'error', error.message || 'Đặt vé không thành công.')
 }
-
+function isKnownBookingRejection(error) {
+    if ([400, 401, 403, 404].includes(error.status)) return true
+    return error.status === 409 && ['SEAT_UNAVAILABLE', 'BOOKING_NOT_ALLOWED', 'DUPLICATE_RESOURCE'].includes(error.error)
+}
 // 14. XỬ LÝ XÁC NHẬN ĐẶT VÉ
 async function handleConfirmBooking() {
     if (isSubmitting || isLoadingSeats || !seatDataFresh || bookingOutcomeUncertain) return
-
     const selectedIds = [...selectedSeatIds]
-
     if (selectedIds.length === 0) {
         showStatus(pageStatus, 'info', 'Vui lòng chọn ít nhất một ghế.')
         return
     }
-
     const uniqueIds = new Set(selectedIds)
-
     if (uniqueIds.size !== selectedIds.length) {
         showStatus(pageStatus, 'error', 'Danh sách ghế có mã bị trùng.')
         return
     }
-
     isSubmitting = true
     confirmButton.disabled = true
     confirmButton.textContent = 'Đang xử lý đặt vé...'
     reloadButton.disabled = true
     renderSeats()
-
     let accessToken = null
     let previousBookingIds = null
     let bookingRequestStarted = false
-
+	let requestAccountId = null
     try {
         const session = await requireAuth(['KHACH_HANG'])
         if (!session) return
-
         accessToken = session.accessToken
-
+		requestAccountId = session.maTaiKhoan
         try {
             previousBookingIds = await captureExistingBookingIds(accessToken)
         } catch (error) {
             handleBookingError(error)
             return
         }
-
         const seatIdsToBook = [...selectedSeatIds]
         if (seatIdsToBook.length === 0) return
-
         const availableSeatIds = new Set(seatData.filter(seat => seat.trangThai === 'TRONG').map(seat => seat.maGhe))
         const allSeatsAvailable = seatIdsToBook.every(maGhe => availableSeatIds.has(maGhe))
-
         if (!allSeatsAvailable) {
             showStatus(pageStatus, 'error', 'Một hoặc nhiều ghế không còn trống. Vui lòng tải lại sơ đồ.')
             await fetchSeatData(true)
             return
         }
-
         // Không gửi POST bằng token của phiên đã bị thay đổi.
         const tokenAtPostStart = getSession()?.accessToken
-
         if (!tokenAtPostStart || tokenAtPostStart !== accessToken) {
             clearBookingResult()
             showStatus(pageStatus, 'error', 'Phiên đăng nhập đã thay đổi. Vui lòng xác minh lại trước khi đặt vé.')
             return
         }
-
-        bookingRequestStarted = true
-        activeBookingToken = tokenAtPostStart
-
-        const booking = await createBooking(maSuatChieu, seatIdsToBook, tokenAtPostStart)
-
+		pendingBookingCheck = { maTaiKhoan: requestAccountId, maSuatChieu, danhSachMaGhe: [...seatIdsToBook], danhSachMaDonTruocDo: previousBookingIds === null ? null : [...previousBookingIds], thoiDiemBatDau: Date.now() }
+		if (!savePendingBookingCheck(pendingBookingCheck)) {
+		    pendingBookingCheck = null
+		    showStatus(pageStatus, 'error', 'Trình duyệt không thể lưu trạng thái đối chiếu. Yêu cầu đặt vé chưa được gửi để tránh mất khả năng kiểm tra kết quả.')
+		    return
+		}
+		bookingRequestStarted = true
+		activeBookingToken = tokenAtPostStart
+		activeBookingAccountId = requestAccountId
+		const booking = await createBooking(maSuatChieu, seatIdsToBook, tokenAtPostStart)
         // Một response thiếu hoặc sai dữ liệu không chứng minh rằng backend chưa tạo đơn.
-        if (!isValidBookingResponse(booking, seatIdsToBook)) {
+        if (!isValidBookingResponse(booking, seatIdsToBook, requestAccountId)) {
             const invalidResponseError = new Error('Máy chủ trả về thông tin đơn đặt vé không hợp lệ.')
             invalidResponseError.code = 'BOOKING_RESPONSE_INVALID'
             throw invalidResponseError
@@ -520,8 +587,11 @@ async function handleConfirmBooking() {
 
         if (getSession()?.accessToken !== tokenAtPostStart) {
             clearBookingResult()
+			removePendingBookingCheck(requestAccountId)
+			pendingBookingCheck = restorePendingBookingCheck()
+			bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+			uncertainBookingPanel.hidden = !bookingOutcomeUncertain
             activeBookingToken = null
-            bookingOutcomeUncertain = false
             seatDataFresh = false
             selectedSeatIds.clear()
             showStatus(pageStatus, 'info', 'Phiên đăng nhập đã thay đổi. Không hiển thị kết quả thuộc phiên cũ.')
@@ -534,6 +604,34 @@ async function handleConfirmBooking() {
 
             return
         }
+		let verifiedSession = null
+		try {
+		    verifiedSession = await verifySession()
+		} catch (error) {
+		    removePendingBookingCheck(requestAccountId)
+		    pendingBookingCheck = restorePendingBookingCheck()
+		    bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+		    uncertainBookingPanel.hidden = !bookingOutcomeUncertain
+		    clearBookingResult()
+		    activeBookingToken = null
+		    showStatus(pageStatus, 'error', 'Backend đã xác nhận tạo đơn nhưng không thể xác minh phiên đăng nhập để hiển thị thông tin riêng tư. Hãy đăng nhập lại và kiểm tra lịch sử đặt vé.')
+		    return
+		}
+		if (!verifiedSession || verifiedSession.accessToken !== tokenAtPostStart || verifiedSession.maTaiKhoan !== requestAccountId || getSession()?.accessToken !== tokenAtPostStart) {
+		    removePendingBookingCheck(requestAccountId)
+		    pendingBookingCheck = restorePendingBookingCheck()
+		    bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+		    uncertainBookingPanel.hidden = !bookingOutcomeUncertain
+		    clearBookingResult()
+		    activeBookingToken = null
+		    selectedSeatIds.clear()
+		    seatDataFresh = false
+		    showStatus(pageStatus, 'error', 'Đơn đã được tạo nhưng phiên đăng nhập không còn hợp lệ. Không hiển thị dữ liệu của phiên cũ. Vui lòng đăng nhập lại để xem lịch sử.')
+		    return
+		}
+		removePendingBookingCheck(requestAccountId)
+		pendingBookingCheck = null
+		uncertainBookingPanel.hidden = true
 
         activeBookingToken = null
         selectedSeatIds.clear()
@@ -554,15 +652,21 @@ async function handleConfirmBooking() {
 
     } catch (error) {
         if (error.error === 'SEAT_UNAVAILABLE') {
+			removePendingBookingCheck(requestAccountId)
+			pendingBookingCheck = restorePendingBookingCheck()
+			bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+			uncertainBookingPanel.hidden = !bookingOutcomeUncertain
             activeBookingToken = null
-            bookingOutcomeUncertain = false
             await handleSeatUnavailable(error)
-        } else if (bookingRequestStarted && ((error.status === 0 && error.error === 'NETWORK_ERROR') || error.error === 'INVALID_RESPONSE' || error.code === 'BOOKING_RESPONSE_INVALID' || (Number.isInteger(error.status) && error.status >= 500))) {
-            if (!accessToken) showStatus(pageStatus, 'error', 'Không thể xác định phiên đăng nhập.')
-            else await recoverUncertainBooking(selectedIds, accessToken, previousBookingIds)
-        } else {
+		} else if (bookingRequestStarted && ((error.status === 0 && error.error === 'NETWORK_ERROR') || error.error === 'INVALID_RESPONSE' || error.code === 'BOOKING_RESPONSE_INVALID' || (Number.isInteger(error.status) && error.status >= 500) || !isKnownBookingRejection(error))) {
+			if (!accessToken) showStatus(pageStatus, 'error', 'Không thể xác định phiên đăng nhập.')
+			else await recoverUncertainBooking(selectedIds, accessToken, previousBookingIds)
+		} else {
+			if (bookingRequestStarted) removePendingBookingCheck(requestAccountId)
+			pendingBookingCheck = restorePendingBookingCheck()
+			bookingOutcomeUncertain = Boolean(pendingBookingCheck)
+			uncertainBookingPanel.hidden = !bookingOutcomeUncertain
             activeBookingToken = null
-            bookingOutcomeUncertain = false
             handleBookingError(error)
         }
     } finally {
@@ -602,12 +706,47 @@ reloadButton.addEventListener('click', async () => {
 
 // 16. SỰ KIỆN XÁC NHẬN ĐẶT VÉ
 confirmButton.addEventListener('click', handleConfirmBooking)
+retryUncertainBookingButton.addEventListener('click', async () => {
+    const session = getSession()
+    const check = restorePendingBookingCheck(session)
+    if (!check) {
+        refreshPendingBookingState(session)
+        return
+    }
+    pendingBookingCheck = check
+    const previousIds = Array.isArray(check.danhSachMaDonTruocDo) ? new Set(check.danhSachMaDonTruocDo) : null
+    retryUncertainBookingButton.disabled = true
+    try { 
+		await recoverUncertainBooking(check.danhSachMaGhe, session.accessToken, previousIds, check.thoiDiemBatDau, check.maTaiKhoan) 
+	} finally { 
+		retryUncertainBookingButton.disabled = false 
+	}
+})
+continueAfterUncertainButton.addEventListener('click', async () => {
+    const session = getSession()
+    const check = restorePendingBookingCheck(session)
+    if (!check || session?.maTaiKhoan !== check.maTaiKhoan) return
+    const accepted = window.confirm('Kết quả request trước đó vẫn chưa được xác định. Nếu tiếp tục đặt vé, bạn có nguy cơ tạo đơn trùng. Bạn đã tự kiểm tra lịch sử đặt vé và chấp nhận rủi ro này chưa?')
+    if (!accepted) return
+    removePendingBookingCheck(session.maTaiKhoan)
+    pendingBookingCheck = null
+    bookingOutcomeUncertain = false
+    uncertainBookingPanel.hidden = true
+    selectedSeatIds.clear()
+    seatDataFresh = false
+    renderSeats()
+    showStatus(pageStatus, 'info', 'Bạn đã chủ động tiếp tục sau khi xác nhận rủi ro tạo đơn trùng. Hệ thống đang tải lại sơ đồ ghế.')
+    try { await fetchSeatData(false) } catch (error) { showStatus(pageStatus, 'error', `Không thể tải lại sơ đồ ghế: ${error.message}`) }
+})
 
 // 17. KHỞI TẠO TRANG
 if (!maSuatChieu) {
     showStatus(pageStatus, 'error', 'Thiếu mã suất chiếu trong đường dẫn.')
     confirmButton.disabled = true
     reloadButton.disabled = true
-} else {
-    loadInitialData()
-}
+	} else {
+	    refreshPendingBookingState()
+	    loadInitialData().finally(() => {
+	        if (bookingOutcomeUncertain) showStatus(pageStatus, 'error', 'Bạn còn một yêu cầu đặt vé chưa xác định kết quả. Hãy kiểm tra lịch sử đặt vé trước khi thực hiện thao tác mới.')
+	    })
+	}

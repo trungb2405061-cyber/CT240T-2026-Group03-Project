@@ -1,5 +1,6 @@
 package com.ctu.datvephim.dto.response;
 
+import com.ctu.datvephim.model.snapshot.SeatAvailabilitySnapshot;
 import java.math.BigDecimal;
 import java.util.Objects;
 
@@ -39,6 +40,19 @@ public class SeatResponse {
         // Giá dự kiến = Giá cơ bản + Phụ phí ghế
         this.giaVeDuKien = giaVeCoBan.add(ghe.getPhuPhi());
         this.trangThai = trangThai;
+    }
+    private SeatResponse(SeatAvailabilitySnapshot.SeatSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "Snapshot ghế không được null!");
+        this.maGhe = snapshot.maGhe();
+        this.soGhe = snapshot.soGhe();
+        this.loaiGhe = snapshot.loaiGhe();
+        this.phuPhi = snapshot.phuPhi();
+        this.giaVeDuKien = snapshot.giaVeDuKien();
+        this.trangThai = snapshot.trangThai();
+    }
+
+    public static SeatResponse from(SeatAvailabilitySnapshot.SeatSnapshot snapshot) {
+        return new SeatResponse(snapshot);
     }
     /**
      * Chuyển Model Ghe thành SeatResponse.

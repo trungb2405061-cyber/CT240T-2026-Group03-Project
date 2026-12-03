@@ -1,5 +1,7 @@
 package com.ctu.datvephim.service;
 
+import com.ctu.datvephim.model.snapshot.BookingSnapshot;
+import com.ctu.datvephim.model.snapshot.SeatAvailabilitySnapshot;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -145,6 +147,7 @@ class BookingServiceTest {
         assertEquals(List.of("A1", "A2"), don.getDanhSachVe().stream().map(v -> v.getGhe().getMaGhe()).toList());
         verify(veRepository, times(2)).save(anyString(), any(VeXemPhim.class));
         verify(hoaDonRepository).save(eq(don.getMaHoaDon()), same(don));
+        verify(veRepository, times(1)).findAllBy(ArgumentMatchers.<Predicate<? super VeXemPhim>>any());
         verify(eventPublisher, times(1)).phatSuKien(any(BookingEvent.class));
     }
     @Test @DisplayName("Tạo đơn - khách hàng null")
@@ -305,6 +308,7 @@ class BookingServiceTest {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         timSuat(suatCoGhe()); locVe(List.of());
         doNothing().doThrow(new DuplicateKeyException("trung")).when(veRepository).save(anyString(), any(VeXemPhim.class));
+        when(veRepository.deleteById(anyString())).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(DuplicateKeyException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1", "A2")));
         verify(veRepository).deleteById(anyString()); verify(hoaDonRepository, never()).save(anyString(), any());
@@ -323,6 +327,7 @@ class BookingServiceTest {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         timSuat(suatCoGhe()); locVe(List.of());
         doNothing().doThrow(new IllegalStateException("loi")).when(veRepository).save(anyString(), any(VeXemPhim.class));
+        when(veRepository.deleteById(anyString())).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(IllegalStateException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1", "A2")));
         verify(veRepository).deleteById(anyString()); verify(hoaDonRepository, never()).save(anyString(), any());
@@ -332,6 +337,7 @@ class BookingServiceTest {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         timSuat(suatCoGhe()); locVe(List.of());
         doThrow(new IllegalStateException("loi")).when(hoaDonRepository).save(anyString(), any(HoaDon.class));
+        when(veRepository.deleteById(anyString())).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(IllegalStateException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1", "A2")));
         verify(veRepository, times(2)).deleteById(anyString());
@@ -341,6 +347,7 @@ class BookingServiceTest {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         timSuat(suatCoGhe()); locVe(List.of());
         doThrow(new DuplicateKeyException("trung")).when(hoaDonRepository).save(anyString(), any(HoaDon.class));
+        when(veRepository.deleteById(anyString())).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(DuplicateKeyException.class, () -> bookingService.taoDonDatVe(khach("KH01"), "SC01", List.of("A1", "A2")));
         verify(veRepository, times(2)).deleteById(anyString());
@@ -505,6 +512,17 @@ class BookingServiceTest {
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertTrue(bookingService.kiemTraGheTrong("SC01", "A1"));
     }
+    @Test
+    @DisplayName("Danh sách ghế trống - chỉ quét Repository một lần")
+    void layDanhSachGheConTrong_ChiQuetRepositoryMotLan() throws Exception {
+        SuatChieu s = suatCoGhe();
+        KhachHang kh = khach("KH01");
+        timSuat(s);
+        locVe(List.of(ve("V01", s, "A1", kh)));
+        List<Ghe> ketQua = bookingService.layDanhSachGheConTrong("SC01");
+        assertEquals(List.of("A2"), ketQua.stream().map(Ghe::getMaGhe).toList());
+        verify(veRepository, times(1)).findAllBy(ArgumentMatchers.<Predicate<? super VeXemPhim>>any());
+    }
 
     // ==================== 3. LỊCH SỬ ĐẶT VÉ ====================
     @Test @DisplayName("Lịch sử - lọc theo khách và sắp xếp mới nhất trước")
@@ -570,6 +588,79 @@ class BookingServiceTest {
         // Arrange: Chuẩn bị dữ liệu và cấu hình Mock (nếu cần).
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         for (String ma : Arrays.asList(null, "", " ")) assertThrows(IllegalArgumentException.class, () -> bookingService.layChiTietDon(ma));
+    }
+    @Test
+    @DisplayName("Snapshot - Tạo đơn trả dữ liệu hóa đơn và vé nhất quán")
+    void taoDonDatVeSnapshot_DuLieuNhatQuan() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        timSuat(s);
+        locVe(List.of());
+        BookingSnapshot snapshot = bookingService.taoDonDatVeSnapshot(kh, "SC01", List.of("A1", "A2"));
+        assertNotNull(snapshot);
+        assertEquals("SC01", snapshot.maSuatChieu());
+        assertEquals("KH01", snapshot.maKhachHang());
+        assertEquals("CHUA_THANH_TOAN", snapshot.trangThai());
+        assertEquals(2, snapshot.danhSachVe().size());
+        assertEquals(0, snapshot.tongTien().compareTo(new BigDecimal("130000")));
+        assertTrue(snapshot.danhSachVe().stream().allMatch(ve -> "DA_DAT".equals(ve.trangThai())));
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.danhSachVe().clear());
+        verify(veRepository, times(2)).save(anyString(), any(VeXemPhim.class));
+        verify(hoaDonRepository).save(eq(snapshot.maDon()), any(HoaDon.class));
+    }
+    @Test
+    @DisplayName("Snapshot - Chi tiết hóa đơn không thay đổi khi Model vé thay đổi")
+    void layChiTietDonSnapshot_KhongBiAnhHuongBoiModel() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+        don.themVe(ve);
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        BookingSnapshot snapshot = bookingService.layChiTietDonSnapshot("HD01");
+        ve.huyVe();
+        assertEquals("DA_DAT", snapshot.danhSachVe().get(0).trangThai());
+        assertEquals("CHUA_THANH_TOAN", snapshot.trangThai());
+        assertEquals(0, snapshot.tongTien().compareTo(ve.getGiaVe()));
+        assertTrue(ve.kiemTraVeDaHuy());
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.danhSachVe().clear());
+    }
+    @Test
+    @DisplayName("Snapshot - Lịch sử được sắp xếp từ mới đến cũ và chứa dữ liệu nhất quán")
+    void layLichSuDatVeSnapshot_SapXepVaDuLieu() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon donCu = don("HD01", kh, 5);
+        HoaDon donMoi = don("HD02", kh, 1);
+        donCu.themVe(ve("V01", s, "A1", kh));
+        donMoi.themVe(ve("V02", s, "A2", kh));
+        locHoaDon(List.of(donCu, donMoi));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(donCu));
+        when(hoaDonRepository.findById("HD02")).thenReturn(Optional.of(donMoi));
+        List<BookingSnapshot> ketQua = bookingService.layLichSuDatVeSnapshot("KH01");
+        assertEquals(2, ketQua.size());
+        assertEquals(List.of("HD02", "HD01"), ketQua.stream().map(BookingSnapshot::maDon).toList());
+        assertTrue(ketQua.stream().allMatch(snapshot -> snapshot.danhSachVe().size() == 1));
+        assertThrows(UnsupportedOperationException.class, () -> ketQua.clear());
+    }
+    @Test
+    @DisplayName("Snapshot - Sơ đồ ghế phản ánh đúng trạng thái và giá dự kiến")
+    void laySoDoGheSnapshot_DungTrangThaiVaGia() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        VeXemPhim veDaDat = ve("V01", s, "A1", kh);
+        timSuat(s);
+        locVe(List.of(veDaDat));
+        SeatAvailabilitySnapshot snapshot = bookingService.laySoDoGheSnapshot("SC01");
+        assertEquals("SC01", snapshot.maSuatChieu());
+        assertEquals(2, snapshot.danhSachGhe().size());
+        SeatAvailabilitySnapshot.SeatSnapshot gheA1 = snapshot.danhSachGhe().stream().filter(ghe -> "A1".equals(ghe.soGhe())).findFirst().orElseThrow();
+        SeatAvailabilitySnapshot.SeatSnapshot gheA2 = snapshot.danhSachGhe().stream().filter(ghe -> "A2".equals(ghe.soGhe())).findFirst().orElseThrow();
+        assertEquals("DA_DAT", gheA1.trangThai());
+        assertEquals("TRONG", gheA2.trangThai());
+        assertEquals(0, gheA1.giaVeDuKien().compareTo(new BigDecimal("60000")));
+        assertEquals(0, gheA2.giaVeDuKien().compareTo(new BigDecimal("70000")));
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.danhSachGhe().clear());
     }
 
     // ==================== 5. HỦY ĐƠN ====================
@@ -679,8 +770,10 @@ class BookingServiceTest {
         doThrow(new EntityNotFoundException("loi")).when(veRepository).update("V01", v);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(EntityNotFoundException.class, () -> bookingService.huyDonDatVe("HD01", kh));
-        assertTrue(v.kiemTraVeDaHuy()); assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        assertTrue(v.kiemTraVeDaDat()); 
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
         verify(hoaDonRepository, never()).update(anyString(), any());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
     }
     @Test @DisplayName("Hủy đơn - lỗi cập nhật hóa đơn, trạng thái trong bộ nhớ đã đổi")
     void huyDon_LoiUpdateHoaDon() throws Exception {
@@ -693,7 +786,54 @@ class BookingServiceTest {
         when(veRepository.existsById("V01")).thenReturn(true);
         // Act & Assert: Thực hiện thao tác và kiểm tra kết quả mong đợi.
         assertThrows(EntityNotFoundException.class, () -> bookingService.huyDonDatVe("HD01", kh));
-        assertTrue(v.kiemTraVeDaHuy()); assertEquals(TrangThaiHoaDon.DA_HUY, don.getTrangThai());
+        assertTrue(v.kiemTraVeDaDat());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+    @Test
+    @DisplayName("Hủy đơn - lỗi cập nhật vé thứ hai phải khôi phục các vé đã đổi")
+    void huyDon_LoiUpdateVeThuHaiRollback() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+        VeXemPhim ve1 = ve("V01", s, "A1", kh);
+        VeXemPhim ve2 = ve("V02", s, "A2", kh);
+        don.themVe(ve1);
+        don.themVe(ve2);
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        when(veRepository.existsById("V02")).thenReturn(true);
+        lenient().doThrow(new IllegalStateException("Lỗi cập nhật vé thứ hai")).doNothing().when(veRepository).update("V02", ve2);
+        assertThrows(IllegalStateException.class, () -> bookingService.huyDonDatVe("HD01", kh));
+        assertTrue(ve1.kiemTraVeDaDat());
+        assertTrue(ve2.kiemTraVeDaDat());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        verify(veRepository, times(2)).update("V01", ve1);
+        verify(veRepository, times(2)).update("V02", ve2);
+        verify(hoaDonRepository, never()).update(anyString(), any());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+
+    @Test
+    @DisplayName("Rollback lỗi - giữ ngoại lệ gốc và lưu lỗi hoàn tác trong suppressed")
+    void huyDon_RollbackThatBaiGiuNgoaiLeGoc() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+        don.themVe(ve);
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        doThrow(new IllegalStateException("Lỗi gốc khi cập nhật vé")).doThrow(new IllegalStateException("Lỗi khi rollback vé")).when(veRepository).update("V01", ve);
+        IllegalStateException loi = assertThrows(IllegalStateException.class, () -> bookingService.huyDonDatVe("HD01", kh));
+        assertEquals("Lỗi gốc khi cập nhật vé", loi.getMessage());
+        assertEquals(1, loi.getSuppressed().length);
+        assertEquals("Lỗi khi rollback vé", loi.getSuppressed()[0].getMessage());
+        assertTrue(ve.kiemTraVeDaDat());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
     }
  // ==================== 5A. PHÁT SỰ KIỆN HỦY ====================
     @Test @DisplayName("Hủy đơn thành công - phát một sự kiện HUY_VE")
@@ -797,6 +937,44 @@ class BookingServiceTest {
         verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
     }
     @Test
+    @DisplayName("Hủy vé - lỗi cập nhật vé phải khôi phục trạng thái")
+    void huyVe_LoiUpdateVeRollback() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+        don.themVe(ve);
+        when(veRepository.findById("V01")).thenReturn(Optional.of(ve));
+        locHoaDon(List.of(don));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        doThrow(new EntityNotFoundException("Lỗi cập nhật vé")).when(veRepository).update("V01", ve);
+        assertThrows(EntityNotFoundException.class, () -> bookingService.huyVe("V01", kh));
+        assertTrue(ve.kiemTraVeDaDat());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+    @Test
+    @DisplayName("Hủy vé cuối cùng - lỗi cập nhật hóa đơn phải khôi phục cả vé và hóa đơn")
+    void huyVe_LoiUpdateHoaDonRollback() throws Exception {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        HoaDon don = don("HD01", kh, 1);
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+        don.themVe(ve);
+        when(veRepository.findById("V01")).thenReturn(Optional.of(ve));
+        locHoaDon(List.of(don));
+        when(hoaDonRepository.findById("HD01")).thenReturn(Optional.of(don));
+        when(hoaDonRepository.existsById("HD01")).thenReturn(true);
+        when(veRepository.existsById("V01")).thenReturn(true);
+        doThrow(new EntityNotFoundException("Lỗi cập nhật hóa đơn")).when(hoaDonRepository).update("HD01", don);
+        assertThrows(EntityNotFoundException.class, () -> bookingService.huyVe("V01", kh));
+        assertTrue(ve.kiemTraVeDaDat());
+        assertEquals(TrangThaiHoaDon.CHUA_THANH_TOAN, don.getTrangThai());
+        verify(eventPublisher, never()).phatSuKien(any(BookingEvent.class));
+    }
+    @Test
     @DisplayName("Publisher ném lỗi - hủy vé vẫn thành công")
     void huyVe_PublisherLoiVanThanhCong() throws Exception {
         // Arrange
@@ -826,5 +1004,56 @@ class BookingServiceTest {
         verify(veRepository).update("V01", v1);
         verify(hoaDonRepository).update("HD01", don);
         verify(eventPublisher, times(1)).phatSuKien(any(BookingEvent.class));
+    }
+    @Test
+    @DisplayName("Số lượng stripe hóa đơn được giới hạn cố định")
+    void soLuongStripeHoaDonDuocGioiHan() {
+        assertEquals(128, BookingService.getSoLuongStripeHoaDon());
+    }
+    @Test
+    @DisplayName("Rollback token chỉ được sử dụng một lần")
+    void rollbackToken_ChiSuDungMotLan() {
+
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+
+        VeXemPhim.RollbackToken token =
+            ve.huyVeVaTaoRollbackToken();
+
+        assertTrue(ve.kiemTraVeDaHuy());
+
+        ve.khoiPhucTrangThaiSauRollback(token);
+
+        assertTrue(ve.kiemTraVeDaDat());
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> ve.khoiPhucTrangThaiSauRollback(token)
+        );
+    }
+
+    @Test
+    @DisplayName("Không thể sử dụng token của vé khác")
+    void rollbackToken_KhongDungChoVeKhac() {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        VeXemPhim ve1 = ve("V01", s, "A1", kh);
+        VeXemPhim ve2 = ve("V02", s, "A2", kh);
+        VeXemPhim.RollbackToken token = ve1.huyVeVaTaoRollbackToken();
+        assertThrows(IllegalArgumentException.class,() -> ve2.khoiPhucTrangThaiSauRollback(token));
+        assertTrue(ve1.kiemTraVeDaHuy());
+        assertTrue(ve2.kiemTraVeDaDat());
+    }
+    @Test
+    @DisplayName("Vé đã hủy từ trước không thể tạo token rollback")
+    void rollbackToken_KhongTaoDuocTuVeDaHuy() {
+        KhachHang kh = khach("KH01");
+        SuatChieu s = suatCoGhe();
+        VeXemPhim ve = ve("V01", s, "A1", kh);
+        ve.huyVe();
+        assertThrows( IllegalStateException.class, ve::huyVeVaTaoRollbackToken );
+        assertTrue(ve.kiemTraVeDaHuy());
     }
 }

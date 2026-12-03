@@ -156,6 +156,50 @@ public class VeXemPhim {
             throw new IllegalStateException("Vé đã bị hủy trước đó!");       
         this.trangThai = TrangThaiVe.DA_HUY;
     }
+    /**
+     * Token cấp quyền khôi phục cho đúng một thao tác hủy vé.
+     * Không thể tự tạo token từ bên ngoài lớp VeXemPhim.
+     */
+    public static final class RollbackToken {
+
+        private final VeXemPhim veSoHuu;
+        private boolean daSuDung;
+
+        private RollbackToken(VeXemPhim veSoHuu) {
+            this.veSoHuu = veSoHuu;
+            this.daSuDung = false;
+        }
+    }
+
+    /**
+     * Hủy vé và cấp token cho phép rollback nếu thao tác nghiệp vụ thất bại.
+     *
+     * @return token khôi phục gắn với chính vé này
+     */
+    public RollbackToken huyVeVaTaoRollbackToken() {
+        huyVe();
+        return new RollbackToken(this);
+    }
+
+    /**
+     * Khôi phục vé bằng token của chính thao tác hủy vừa thực hiện.
+     *
+     * @param token token khôi phục
+     */
+    public void khoiPhucTrangThaiSauRollback(RollbackToken token) {
+        Objects.requireNonNull(token, "Rollback token không được null!");
+        if (token.veSoHuu != this) {
+            throw new IllegalArgumentException("Rollback token không thuộc vé này!");
+        }
+        if (token.daSuDung) {
+            throw new IllegalStateException( "Rollback token đã được sử dụng!");
+        }
+        if (trangThai != TrangThaiVe.DA_HUY) {
+            throw new IllegalStateException( "Vé không ở trạng thái DA_HUY!");
+        }
+        this.trangThai = TrangThaiVe.DA_DAT;
+        token.daSuDung = true;
+    }
 
     // Kiểm tra giá vé
     /**
