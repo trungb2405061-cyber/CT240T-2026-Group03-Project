@@ -1,6 +1,7 @@
 package com.ctu.datvephim.dto.response;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -11,7 +12,7 @@ import com.ctu.datvephim.model.TheLoai;
  * Response DTO đầy đủ cho khu vực quản lý phim (/api/admin/movies).
  *
  * Tách biệt với {@link MovieResponse} và {@link MovieDetailResponse} công khai
- * để cung cấp đầy đủ mã thể loại, trạng thái kinh doanh và thống kê đánh giá cho quản lý.
+ * để cung cấp đầy đủ mã thể loại, trạng thái kinh doanh, ảnh bìa và thống kê đánh giá cho quản lý.
  */
 public record AdminMovieResponse(
         String maPhim,
@@ -25,7 +26,34 @@ public record AdminMovieResponse(
         List<String> dienVien,
         boolean dangKinhDoanh,
         double xepHang,
-        int soLuongDanhGia) {
+        int soLuongDanhGia,
+        byte[] hinhAnh) {
+
+    public AdminMovieResponse {
+        hinhAnh = hinhAnh == null ? null : Arrays.copyOf(hinhAnh, hinhAnh.length);
+    }
+
+    public AdminMovieResponse(
+            String maPhim,
+            String tenPhim,
+            LocalDate ngayPhatHanh,
+            int thoiLuong,
+            String tenDaoDien,
+            String quocGia,
+            String moTa,
+            List<GenreItem> theLoai,
+            List<String> dienVien,
+            boolean dangKinhDoanh,
+            double xepHang,
+            int soLuongDanhGia) {
+        this(maPhim, tenPhim, ngayPhatHanh, thoiLuong, tenDaoDien, quocGia, moTa,
+                theLoai, dienVien, dangKinhDoanh, xepHang, soLuongDanhGia, null);
+    }
+
+    @Override
+    public byte[] hinhAnh() {
+        return hinhAnh == null ? null : Arrays.copyOf(hinhAnh, hinhAnh.length);
+    }
 
     /**
      * Thông tin thể loại phim trả về cho giao diện quản lý.
@@ -76,6 +104,7 @@ public record AdminMovieResponse(
                 danhSachDienVien,
                 phim.isDangKinhDoanh(),
                 phim.getXepHang(),
-                phim.getSoLuongDanhGia());
+                phim.getSoLuongDanhGia(),
+                phim.getHinhAnh());
     }
 }

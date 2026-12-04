@@ -16,6 +16,7 @@ import com.ctu.datvephim.exception.EntityNotFoundException;
 import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.Phim;
 import com.ctu.datvephim.repository.IGenericRepository;
+import com.ctu.datvephim.util.MovieImageValidator;
 import com.ctu.datvephim.util.ValidationUtils;
 
 /**
@@ -84,6 +85,7 @@ public class MovieService {
 		if(phim == null)
 			throw new ValidationException("Thông tin phim không được null!");
 		String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
+		MovieImageValidator.kiemTraHinhAnh(phim.getHinhAnh());
 		try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
 			if(phimRepository.existsById(maPhim))
 				throw new DuplicateKeyException("Mã phim " + maPhim + " đã tồn tại!");
@@ -234,8 +236,10 @@ public class MovieService {
 	    if (phim == null) {
 	        throw new ValidationException("Thông tin phim không được null!");
 	    }
-	    // Bước 2: Kiểm tra mã phim
+	    // Bước 2: Kiểm tra mã phim và ảnh bìa (trước khi chiếm khóa ghi)
 	    String maPhim = ValidationUtils.kiemTraChuoiBatBuoc(phim.getMaPhim(), "Mã phim");
+	    byte[] hinhAnhMoi = phim.getHinhAnh();
+	    MovieImageValidator.kiemTraHinhAnh(hinhAnhMoi);
 	    try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
 	        // Bước 3: Tìm phim hiện tại trong Repository
 	        Phim phimHienTai = timPhimTheoMa(maPhim);
@@ -272,6 +276,8 @@ public class MovieService {
 	            }
 	        }
 	        // Bước 6: Cập nhật các thông tin quản lý được phép thay đổi
+	        // Nếu không truyền ảnh mới (null), giữ nguyên ảnh hiện có trong vùng đồng bộ.
+	        byte[] hinhAnhCapNhat = hinhAnhMoi != null ? hinhAnhMoi : phimHienTai.getHinhAnh();
 	        phimHienTai.capNhatThongTin(
 	                phim.getTenPhim(),
 	                phim.getNgayPhatHanh(),
@@ -279,7 +285,7 @@ public class MovieService {
 	                phim.getTenDaoDien(),
 	                phim.getQuocGia(),
 	                phim.getMoTa(),
-	                phim.getHinhAnh(),
+	                hinhAnhCapNhat,
 	                phim.getTheLoai(),
 	                phim.getDienVien()
 	        );

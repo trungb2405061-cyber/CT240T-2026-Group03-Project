@@ -1,6 +1,7 @@
 package com.ctu.datvephim.dto.response;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -10,11 +11,8 @@ import com.ctu.datvephim.model.TheLoai;
 /**
  * DTO trả thông tin chi tiết của một phim cho client (trang chi tiết phim).
  *
- * Chỉ chứa dữ liệu thuần (chuỗi, số, danh sách chuỗi), không giữ tham chiếu
+ * Chỉ chứa dữ liệu thuần (chuỗi, số, danh sách chuỗi, ảnh bìa), không giữ tham chiếu
  * đến Model Phim, Repository hay Service.
- *
- * Chưa trả ảnh poster (byte[] hinhAnh); phần này sẽ xử lý khi tích hợp giao diện.
- * Cấu trúc các trường theo Quy ước 2.2 của Bước II.
  */
 public class MovieDetailResponse {
     // Thông tin chi tiết phim trả về cho client
@@ -25,6 +23,7 @@ public class MovieDetailResponse {
     private final String tenDaoDien;
     private final String quocGia;
     private final String moTa;
+    private final byte[] hinhAnh;
     private final List<String> theLoai;
     private final List<String> dienVien;
     private final double xepHang;
@@ -38,6 +37,7 @@ public class MovieDetailResponse {
         this.tenDaoDien = phim.getTenDaoDien();
         this.quocGia = phim.getQuocGia();
         this.moTa = phim.getMoTa();
+        this.hinhAnh = phim.getHinhAnh();
         // Chuyển danh sách TheLoai thành danh sách tên thể loại (danh sách chỉ đọc)
         this.theLoai = phim.getTheLoai().stream().map(TheLoai::getTenTheLoai).toList();
         // Sao chép danh sách diễn viên để DTO không dùng chung danh sách với Model
@@ -93,6 +93,10 @@ public class MovieDetailResponse {
 
     public String getMoTa() {
         return moTa;
+    }
+
+    public byte[] getHinhAnh() {
+        return hinhAnh == null ? null : Arrays.copyOf(hinhAnh, hinhAnh.length);
     }
 
     public List<String> getTheLoai() {
