@@ -99,7 +99,7 @@ public class ReviewDemoDataConfig {
                     "Đạo diễn demo",
                     "Việt Nam",
                     "Phim mẫu phục vụ trình diễn đánh giá.",
-                    null,
+                    DemoDataConfig.docAnhTuClasspath("static/images/movies/P-REVIEW-DEMO.jpg"),
                     List.of(),
                     List.of(),
                     true);
