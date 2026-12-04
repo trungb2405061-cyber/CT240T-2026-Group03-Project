@@ -174,6 +174,37 @@
                             </div>
 
                             <div class="form-group admin-form-full">
+                                <label class="form-label" for="movie-poster-input">
+                                    Ảnh bìa phim (Poster)
+                                </label>
+                                <div class="poster-upload-section">
+                                    <div id="movie-poster-preview"
+                                         class="poster-preview-box"
+                                         aria-label="Xem trước ảnh bìa phim"></div>
+                                    <div class="poster-upload-controls">
+                                        <input id="movie-poster-input"
+                                               class="form-control"
+                                               type="file"
+                                               accept="image/jpeg,image/png,.jpg,.jpeg,.png">
+                                        <p class="form-hint">
+                                            JPEG, PNG • Tối đa 500 KB • Tối đa 2048 × 2048 pixel • Không bắt buộc tải ảnh
+                                        </p>
+                                        <p id="movie-poster-status" class="form-hint">
+                                            Chưa chọn ảnh. Hệ thống sẽ hiển thị khung giữ chỗ nếu bỏ trống.
+                                        </p>
+                                        <div class="poster-upload-actions">
+                                            <button id="clear-poster-btn"
+                                                    class="btn btn-outline btn-small"
+                                                    type="button"
+                                                    hidden>
+                                                Bỏ chọn ảnh mới
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group admin-form-full">
                                 <label class="form-label" for="movie-actors">
                                     Danh sách diễn viên
                                 </label>
@@ -261,6 +292,7 @@
                         <table class="admin-table">
                             <thead>
                                 <tr>
+                                    <th>Ảnh bìa</th>
                                     <th>Mã phim</th>
                                     <th>Tên phim</th>
                                     <th>Thời lượng</th>

@@ -6,6 +6,7 @@ import { getMovieShowtimes } from '../api/showtimeApi.js'
 import { createShowtimeCard } from '../components/showtimeCard.js'
 import { initReviewSection }
     from '../components/reviewSection.js'
+import { renderPosterInto } from '../utils/posterUtils.js'
 initLayout()
 const pageStatus = document.getElementById('page-status')
 const movieContent = document.getElementById('movie-content')
@@ -26,7 +27,13 @@ function addDetailItem(container, label, value) {
  * Hiển thị chi tiết phim.
  */
 function renderMovie(movie) {
-    document.getElementById('movie-title').textContent =movie.tenPhim || 'Chưa cập nhật'
+    const posterContainer = document.getElementById('movie-poster')
+    if (posterContainer) {
+        renderPosterInto(posterContainer, movie.hinhAnh, movie.tenPhim || 'Ảnh bìa phim', {
+            placeholderLabel: 'Chưa có ảnh',
+        })
+    }
+    document.getElementById('movie-title').textContent = movie.tenPhim || 'Chưa cập nhật'
     const details = document.getElementById('movie-details')
     details.replaceChildren()
     addDetailItem(details, 'Mã phim', movie.maPhim)
