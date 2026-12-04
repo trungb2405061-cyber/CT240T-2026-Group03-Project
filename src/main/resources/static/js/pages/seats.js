@@ -6,7 +6,7 @@ import { requireAuth, redirectToLogin } from '../auth/authGuard.js'
 import { getShowtimeDetail, getShowtimeSeats } from '../api/showtimeApi.js'
 import { createBooking, getMyBookings } from '../api/bookingApi.js'
 import { formatDateTime, formatCurrency } from '../components/showtimeCard.js'
-import { renderSeatGrid } from '../components/seatGrid.js'
+import { renderSeatGrid, formatSeatTypeLabel } from '../components/seatGrid.js'
 
 // 1. KHỞI TẠO TRANG
 initLayout()
@@ -129,7 +129,7 @@ function renderSelectionSummary() {
         selectedSeats.forEach(seat => {
             const item = document.createElement('span')
             item.className = 'selected-seat-item'
-            item.textContent = `${seat.soGhe} - ${seat.loaiGhe} - ${formatCurrency(seat.giaVeDuKien)}`
+            item.textContent = `${seat.soGhe} - ${formatSeatTypeLabel(seat.loaiGhe)} - ${formatCurrency(seat.giaVeDuKien)}`
             selectedSeatList.append(item)
         })
     }
@@ -437,16 +437,45 @@ async function recoverUncertainBooking(requestedSeatIds, token, previousBookingI
     showStatus(pageStatus, 'error', message)
 }
 
+function ensureSentenceEnd(text) {
+    const trimmed = String(text ?? '').trim()
+    if (!trimmed) return ''
+    return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`
+}
+
+function formatSeatConflictMessage(rawMessage, currentSeats) {
+    const trimmed = String(rawMessage ?? '').trim()
+    if (!trimmed) {
+        return 'Một hoặc nhiều ghế vừa được khách hàng khác đặt.'
+    }
+
+    const prefix = 'Ghế đã được đặt:'
+    if (trimmed.startsWith(prefix)) {
+        const seatCode = trimmed.slice(prefix.length).trim()
+        const matchedSeat = currentSeats.find(seat => seat.maGhe === seatCode)
+        const displayLabel = matchedSeat?.soGhe || seatCode
+        return `Ghế ${displayLabel} vừa được khách hàng khác đặt.`
+    }
+
+    let replaced = trimmed
+    currentSeats.forEach(seat => {
+        if (seat?.maGhe && seat?.soGhe && replaced.includes(seat.maGhe)) {
+            replaced = replaced.replaceAll(seat.maGhe, seat.soGhe)
+        }
+    })
+    return ensureSentenceEnd(replaced)
+}
+
 // 12. XỬ LÝ TRANH CHẤP GHẾ
 async function handleSeatUnavailable(error) {
 
-    const initialMessage = error.message || 'Một hoặc nhiều ghế vừa được khách hàng khác đặt.'
+    const initialMessage = formatSeatConflictMessage(error?.message, seatData)
 
     // Hiển thị thông báo ngay khi nhận HTTP 409.
     showStatus(
         pageStatus,
         'error',
-        `${initialMessage} Đang cập nhật lại sơ đồ ghế.`
+        `${initialMessage} Đang cập nhật lại sơ đồ ghế...`
     )
 
     // Đưa thông báo vào vùng người dùng đang quan sát.
@@ -462,8 +491,9 @@ async function handleSeatUnavailable(error) {
 
         let message = `${initialMessage} Sơ đồ ghế đã được cập nhật.`
 
-        if (removedCount > 0) 
-            message += ` Đã loại bỏ ${removedCount} ghế không còn trống.`
+        if (removedCount > 0) {
+            message += ` Đã bỏ chọn ${removedCount} ghế không còn trống. Vui lòng chọn ghế khác.`
+        }
 
         showStatus(
             pageStatus,
@@ -476,7 +506,7 @@ async function handleSeatUnavailable(error) {
         showStatus(
             pageStatus,
             'error',
-            `${initialMessage} Tuy nhiên, không thể tải lại sơ đồ ghế: ${reloadError.message}. Vui lòng tải lại sơ đồ trước khi tiếp tục.`
+            `${initialMessage} Tuy nhiên, không thể tải lại sơ đồ ghế: ${ensureSentenceEnd(reloadError?.message || 'Lỗi kết nối')} Vui lòng tải lại sơ đồ trước khi tiếp tục.`
         )
     }
 }

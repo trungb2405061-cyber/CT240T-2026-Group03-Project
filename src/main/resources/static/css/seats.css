@@ -4,42 +4,63 @@
 .seat-showtime-info p {
     margin-bottom: 6px;
 }
+
 /* ========================================
-   CHÚ THÍCH TRẠNG THÁI GHẾ
+   CHÚ THÍCH TRẠNG THÁI & LOẠI GHẾ
    ======================================== */
 .seat-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 20px;
+    gap: 16px;
     margin-bottom: 24px;
 }
+
 .seat-legend span {
     display: inline-flex;
     align-items: center;
     gap: 7px;
     font-size: 0.9rem;
 }
+
 .legend-box {
     width: 17px;
     height: 17px;
     border: 1px solid var(--color-border);
     border-radius: 4px;
 }
-.legend-available {
+
+.legend-available,
+.legend-standard {
     background: #ffffff;
+    border-color: #cbd5e1;
 }
+
+.legend-vip {
+    background: #fef3c7;
+    border-color: #f59e0b;
+}
+
+.legend-couple {
+    background: #fce7f3;
+    border-color: #ec4899;
+}
+
 .legend-selected {
     background: var(--color-primary);
+    border-color: var(--color-primary);
 }
+
 .legend-booked {
     background: #d1d5db;
+    border-color: #cbd5e1;
 }
+
 /* ========================================
-   MÀN HÌNH VÀ SƠ ĐỒ GHẾ
+   MÀN HÌNH VÀ SƠ ĐỒ GHẾ (GIỮ NGUYÊN 1 HÀNG)
    ======================================== */
 .seat-screen {
     width: 80%;
-    margin: 10px auto 30px;
+    margin: 10px auto 28px;
     padding: 10px;
     text-align: center;
     font-weight: 700;
@@ -48,46 +69,97 @@
     background: #e5e7eb;
     border-radius: 50% 50% 8px 8px / 40% 40% 8px 8px;
 }
-.seat-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-    gap: 12px;
-    max-width: 850px;
-    margin: 0 auto;
+
+.seat-map-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
 }
+
+.seat-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: max-content;
+    min-width: 100%;
+    align-items: center;
+}
+
+.seat-row {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 10px;
+}
+
 .seat-button {
-    min-height: 65px;
+    width: 78px;
+    min-height: 62px;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 8px 4px;
-    border: 1px solid var(--color-border);
+    padding: 8px 6px;
+    border: 1.5px solid var(--color-border);
     border-radius: var(--radius-sm);
-    transition: background-color 0.15s, border-color 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.12s;
 }
+
 .seat-number {
     font-weight: 700;
+    font-size: 0.95rem;
 }
+
 .seat-type {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
+    font-weight: 500;
 }
-/* Ghế trống */
-.seat-available {
+
+/* Màu theo loại ghế khi còn trống */
+.seat-available.seat-type-standard {
     background: #ffffff;
+    border-color: #cbd5e1;
     color: var(--color-text);
 }
-.seat-available:hover {
+
+.seat-available.seat-type-standard:hover {
     background: var(--color-primary-light);
     border-color: var(--color-primary);
 }
-/* Ghế đang chọn */
+
+.seat-available.seat-type-vip {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #92400e;
+}
+
+.seat-available.seat-type-vip:hover {
+    background: #fde68a;
+    border-color: #d97706;
+}
+
+.seat-available.seat-type-couple {
+    background: #fce7f3;
+    border-color: #ec4899;
+    color: #9d174d;
+    width: 92px;
+}
+
+.seat-available.seat-type-couple:hover {
+    background: #fbcfe8;
+    border-color: #db2777;
+}
+
+/* Ghế đang chọn (ưu tiên nổi bật hơn màu loại ghế) */
 .seat-selected {
     color: #ffffff;
     background: var(--color-primary);
     border-color: var(--color-primary);
 }
+
 /* Ghế đã đặt */
 .seat-booked {
     color: #6b7280;
@@ -95,12 +167,15 @@
     border-color: #cbd5e1;
     cursor: not-allowed;
 }
+
 /* Trạng thái không nhận diện */
 .seat-unavailable {
     color: #6b7280;
     background: #e5e7eb;
+    border-color: #cbd5e1;
     cursor: not-allowed;
 }
+
 /* ========================================
    THÔNG TIN GHẾ ĐANG CHỌN
    ======================================== */
@@ -111,6 +186,7 @@
     min-height: 35px;
     margin-bottom: 16px;
 }
+
 .selected-seat-item {
     padding: 7px 12px;
     color: var(--color-primary);
@@ -118,42 +194,65 @@
     border-radius: var(--radius-sm);
     font-size: 0.9rem;
 }
+
 .seat-total {
     font-size: 1.15rem;
 }
+
 .seat-total strong {
     color: var(--color-primary);
 }
+
 /* ========================================
    KẾT QUẢ ĐẶT VÉ
    ======================================== */
 .booking-result {
     border-color: #bbf7d0;
 }
+
 .booking-result h2 {
     color: var(--color-success);
 }
+
 .booking-result-list {
     padding-left: 20px;
 }
+
 .booking-result-list li {
     margin-bottom: 6px;
 }
+
 /* ========================================
    RESPONSIVE
    ======================================== */
-
 @media (max-width: 600px) {
-    .seat-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
+    .seat-row {
+        gap: 6px;
     }
+
     .seat-button {
-        min-height: 58px;
+        width: 64px;
+        min-height: 54px;
+        padding: 6px 4px;
     }
+
+    .seat-available.seat-type-couple,
+    .seat-type-couple {
+        width: 76px;
+    }
+
+    .seat-number {
+        font-size: 0.88rem;
+    }
+
+    .seat-type {
+        font-size: 0.68rem;
+    }
+
     .seat-screen {
         width: 95%;
     }
+
     .seat-legend {
         gap: 10px;
     }
