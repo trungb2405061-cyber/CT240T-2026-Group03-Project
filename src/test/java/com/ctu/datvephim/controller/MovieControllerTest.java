@@ -191,7 +191,7 @@ class MovieControllerTest {
 	        .andExpect(jsonPath("$.tenPhim").value("Avatar"))
 	        .andExpect(jsonPath("$.thoiLuong").value(120))
 	        .andExpect(jsonPath("$.soLuongDanhGia").value(0))
-	        .andExpect(jsonPath("$.hinhAnh").doesNotExist());
+	        .andExpect(jsonPath("$.hinhAnh").isEmpty());
 	}
 	
 	@Test

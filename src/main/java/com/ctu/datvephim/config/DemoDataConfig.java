@@ -1,5 +1,7 @@
 package com.ctu.datvephim.config;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -10,6 +12,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ClassPathResource;
 
 import com.ctu.datvephim.model.Ghe;
 import com.ctu.datvephim.model.LoaiGhe;
@@ -54,7 +57,7 @@ public class DemoDataConfig {
                     "Nguyen Van A",
                     "Viet Nam",
                     "Mot hanh trinh day bi an va thu thach.",
-                    null,
+                    docAnhTuClasspath("static/images/movies/P001.jpg"),
                     List.of(new TheLoai(
                             "TL01", "Hanh dong", "Phim hanh dong")),
                     List.of("Dien vien A", "Dien vien B"),
@@ -69,7 +72,7 @@ public class DemoDataConfig {
                     "Tran Van B",
                     "Viet Nam",
                     "Cau chuyen phieu luu trong tuong lai.",
-                    null,
+                    docAnhTuClasspath("static/images/movies/P002.jpg"),
                     List.of(new TheLoai(
                             "TL02", "Vien tuong", "Phim vien tuong")),
                     List.of("Dien vien C", "Dien vien D"),
@@ -162,5 +165,17 @@ public class DemoDataConfig {
                     "[DEV] Da nap du lieu demo thanh cong: "
                     + "2 phim, 1 phong, 6 ghe, 2 suat chieu.");
         };
+    }
+
+    /**
+     * Đọc dữ liệu ảnh bìa mẫu từ classpath (hoạt động ổn định cả khi chạy từ source lẫn Executable JAR).
+     */
+    static byte[] docAnhTuClasspath(String classpathLocation) {
+        ClassPathResource resource = new ClassPathResource(classpathLocation);
+        try (InputStream inputStream = resource.getInputStream()) {
+            return inputStream.readAllBytes();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Không thể nạp ảnh bìa demo từ classpath: " + classpathLocation, ex);
+        }
     }
 }

@@ -30,6 +30,7 @@ import com.ctu.datvephim.exception.ValidationException;
 import com.ctu.datvephim.model.Phim;
 import com.ctu.datvephim.model.TheLoai;
 import com.ctu.datvephim.service.MovieService;
+import com.ctu.datvephim.util.MovieImageValidator;
 
 /**
  * REST API quản lý phim dành cho vai trò QUAN_LY (/api/admin/movies).
@@ -114,6 +115,8 @@ public class AdminMovieController {
         String moTa = request.moTa() == null ? "" : request.moTa().trim();
         List<TheLoai> theLoai = chuyenDanhSachTheLoai(request.theLoai());
         List<String> dienVien = chuanHoaDanhSachDienVien(request.dienVien());
+        byte[] hinhAnh = request.hinhAnh();
+        MovieImageValidator.kiemTraHinhAnh(hinhAnh);
 
         Phim phimMoi = new Phim(
                 maPhim,
@@ -123,7 +126,7 @@ public class AdminMovieController {
                 tenDaoDien,
                 quocGia,
                 moTa,
-                null,
+                hinhAnh,
                 theLoai,
                 dienVien,
                 true);
@@ -159,10 +162,14 @@ public class AdminMovieController {
         String moTa = request.moTa() == null ? "" : request.moTa().trim();
         List<TheLoai> theLoai = chuyenDanhSachTheLoai(request.theLoai());
         List<String> dienVien = chuanHoaDanhSachDienVien(request.dienVien());
+        byte[] hinhAnhMoi = request.hinhAnh();
+        MovieImageValidator.kiemTraHinhAnh(hinhAnhMoi);
 
         try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaGhi()) {
             Phim phimHienTai = movieService.timPhimTheoMa(maHopLe);
-            byte[] hinhAnhHienTai = phimHienTai != null ? phimHienTai.getHinhAnh() : null;
+            byte[] hinhAnhCapNhat = hinhAnhMoi != null
+                    ? hinhAnhMoi
+                    : (phimHienTai != null ? phimHienTai.getHinhAnh() : null);
             boolean dangKinhDoanhHienTai = phimHienTai == null || phimHienTai.isDangKinhDoanh();
 
             Phim duLieuCapNhat = new Phim(
@@ -173,7 +180,7 @@ public class AdminMovieController {
                     tenDaoDien,
                     quocGia,
                     moTa,
-                    hinhAnhHienTai,
+                    hinhAnhCapNhat,
                     theLoai,
                     dienVien,
                     dangKinhDoanhHienTai);

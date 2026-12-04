@@ -2,6 +2,10 @@ import { initAdminLayout } from '../../components/adminLayout.js'
 import { showStatus, clearStatus } from '../../components/statusMessage.js'
 import { getSession } from '../../auth/auth.js'
 import {
+    renderPosterInto,
+    readAndValidatePosterFile,
+} from '../../utils/posterUtils.js'
+import {
     getMovies,
     getMovieDetail,
     createMovie,
@@ -30,6 +34,10 @@ const movieDirectorInput = document.getElementById('movie-director')
 const movieCountryInput = document.getElementById('movie-country')
 const movieDescriptionInput = document.getElementById('movie-description')
 const movieActorsInput = document.getElementById('movie-actors')
+const moviePosterInput = document.getElementById('movie-poster-input')
+const moviePosterPreview = document.getElementById('movie-poster-preview')
+const moviePosterStatus = document.getElementById('movie-poster-status')
+const clearPosterButton = document.getElementById('clear-poster-btn')
 
 const genreRowsContainer = document.getElementById('genre-rows')
 const addGenreButton = document.getElementById('add-genre-btn')
@@ -58,6 +66,53 @@ let activeDetailCode = null
 let isMutating = false
 let isLoadingMovies = false
 let movieLoadVersion = 0
+let selectedPosterBase64 = null
+let existingPosterBase64 = null
+
+function updatePosterPreviewUi(statusMessage = null) {
+    const posterToShow = selectedPosterBase64 ?? existingPosterBase64
+    const hasPoster = renderPosterInto(moviePosterPreview, posterToShow, 'Xem trước ảnh bìa phim', {
+        placeholderLabel: 'Chưa có ảnh',
+    })
+    clearPosterButton.hidden = selectedPosterBase64 === null
+
+    if (statusMessage) {
+        moviePosterStatus.textContent = statusMessage
+        return
+    }
+    if (selectedPosterBase64) {
+        moviePosterStatus.textContent = 'Đã chọn ảnh bìa mới. Ảnh sẽ được gửi khi lưu biểu mẫu.'
+    } else if (formMode === 'edit') {
+        moviePosterStatus.textContent = hasPoster
+            ? 'Đang hiển thị ảnh hiện tại. Nếu không chọn ảnh mới, hệ thống sẽ giữ nguyên ảnh cũ.'
+            : 'Phim chưa có ảnh bìa. Bạn có thể chọn ảnh mới hoặc để trống.'
+    } else {
+        moviePosterStatus.textContent = 'Chưa chọn ảnh. Hệ thống sẽ hiển thị khung giữ chỗ nếu bỏ trống.'
+    }
+}
+
+async function handlePosterFileChange() {
+    const file = moviePosterInput.files?.[0]
+    if (!file) {
+        selectedPosterBase64 = null
+        updatePosterPreviewUi()
+        return
+    }
+
+    try {
+        const result = await readAndValidatePosterFile(file)
+        selectedPosterBase64 = result.base64
+        updatePosterPreviewUi(
+            `Đã chọn ảnh hợp lệ (${result.width} × ${result.height} px, ${Math.ceil(file.size / 1024)} KB).`
+        )
+        clearStatus(pageStatus)
+    } catch (error) {
+        moviePosterInput.value = ''
+        selectedPosterBase64 = null
+        updatePosterPreviewUi()
+        showStatus(pageStatus, 'error', error.message || 'Ảnh bìa không hợp lệ.')
+    }
+}
 
 /**
  * Lấy token hiện tại và bảo đảm phiên quản lý không bị thay đổi.
@@ -195,23 +250,31 @@ function collectActors() {
 function resetAndHideForm() {
     formMode = 'create'
     editingMovieCode = null
+    selectedPosterBase64 = null
+    existingPosterBase64 = null
     movieForm.reset()
+    moviePosterInput.value = ''
     movieCodeInput.readOnly = false
     movieRatingSummary.hidden = true
     setGenreRows([])
+    updatePosterPreviewUi()
     movieFormCard.hidden = true
 }
 
 function openCreateForm() {
     formMode = 'create'
     editingMovieCode = null
+    selectedPosterBase64 = null
+    existingPosterBase64 = null
     movieForm.reset()
+    moviePosterInput.value = ''
     movieCodeInput.readOnly = false
     movieFormTitle.textContent = 'Thêm phim mới'
     movieFormSubtitle.textContent = 'Nhập đầy đủ thông tin bắt buộc để thêm phim ở trạng thái đang kinh doanh.'
     movieSubmitButton.textContent = 'Lưu phim'
     movieRatingSummary.hidden = true
     setGenreRows([])
+    updatePosterPreviewUi()
     movieFormCard.hidden = false
     movieCodeInput.focus()
 }
@@ -219,6 +282,9 @@ function openCreateForm() {
 function fillEditForm(movie) {
     formMode = 'edit'
     editingMovieCode = movie.maPhim
+    selectedPosterBase64 = null
+    existingPosterBase64 = movie.hinhAnh ?? null
+    moviePosterInput.value = ''
 
     movieFormTitle.textContent = `Cập nhật phim: ${movie.maPhim}`
     movieFormSubtitle.textContent = 'Mã phim, trạng thái kinh doanh và thống kê đánh giá được giữ nguyên theo hệ thống.'
@@ -234,6 +300,7 @@ function fillEditForm(movie) {
     movieDescriptionInput.value = movie.moTa ?? ''
     movieActorsInput.value = Array.isArray(movie.dienVien) ? movie.dienVien.join(', ') : ''
     setGenreRows(movie.theLoai)
+    updatePosterPreviewUi()
 
     movieFormStatusText.textContent = movie.dangKinhDoanh ? 'Đang kinh doanh' : 'Ngừng kinh doanh'
     movieFormRatingText.textContent = Number(movie.xepHang ?? 0).toFixed(1)
@@ -280,6 +347,17 @@ function renderMovieDetail(movie) {
 
     detailExtra.replaceChildren()
 
+    const posterBlock = document.createElement('div')
+    posterBlock.className = 'movie-detail-block'
+    const posterHeading = document.createElement('h3')
+    posterHeading.textContent = 'Ảnh bìa'
+    const posterFrame = document.createElement('div')
+    posterFrame.className = 'admin-detail-poster'
+    renderPosterInto(posterFrame, movie.hinhAnh, `Ảnh bìa ${movie.tenPhim}`, {
+        placeholderLabel: 'Chưa có ảnh',
+    })
+    posterBlock.append(posterHeading, posterFrame)
+
     const genresBlock = document.createElement('div')
     genresBlock.className = 'movie-detail-block'
     const genresHeading = document.createElement('h3')
@@ -323,7 +401,7 @@ function renderMovieDetail(movie) {
     descText.textContent = movie.moTa ? movie.moTa : 'Chưa có mô tả.'
     descBlock.append(descHeading, descText)
 
-    detailExtra.append(genresBlock, actorsBlock, descBlock)
+    detailExtra.append(posterBlock, genresBlock, actorsBlock, descBlock)
     movieDetailCard.hidden = false
 }
 
@@ -340,6 +418,15 @@ function getFilteredMovies() {
 
 function createMovieRow(movie) {
     const row = document.createElement('tr')
+
+    const posterCell = document.createElement('td')
+    posterCell.className = 'movie-thumb-cell'
+    const thumbFrame = document.createElement('div')
+    thumbFrame.className = 'admin-movie-thumb'
+    renderPosterInto(thumbFrame, movie.hinhAnh, `Poster ${movie.tenPhim}`, {
+        compact: true,
+    })
+    posterCell.append(thumbFrame)
 
     const codeCell = document.createElement('td')
     codeCell.textContent = movie.maPhim
@@ -405,6 +492,7 @@ function createMovieRow(movie) {
     actionCell.append(actionsGroup)
 
     row.append(
+        posterCell,
         codeCell,
         titleCell,
         durationCell,
@@ -423,7 +511,7 @@ function renderMoviesTable({ clearBanner = true } = {}) {
     if (visibleMovies.length === 0) {
         const emptyRow = document.createElement('tr')
         const emptyCell = document.createElement('td')
-        emptyCell.colSpan = 7
+        emptyCell.colSpan = 8
         emptyCell.className = 'muted-text'
         emptyCell.textContent = allMovies.length === 0
             ? 'Chưa có phim nào trong hệ thống.'
@@ -665,7 +753,7 @@ function validateAndBuildPayload() {
     const dienVien = collectActors()
 
     if (formMode === 'create') {
-        return {
+        const payload = {
             maPhim,
             tenPhim,
             ngayPhatHanh,
@@ -676,9 +764,13 @@ function validateAndBuildPayload() {
             theLoai,
             dienVien,
         }
+        if (selectedPosterBase64 !== null) {
+            payload.hinhAnh = selectedPosterBase64
+        }
+        return payload
     }
 
-    return {
+    const payload = {
         tenPhim,
         ngayPhatHanh,
         thoiLuong,
@@ -688,6 +780,10 @@ function validateAndBuildPayload() {
         theLoai,
         dienVien,
     }
+    if (selectedPosterBase64 !== null) {
+        payload.hinhAnh = selectedPosterBase64
+    }
+    return payload
 }
 
 async function handleFormSubmit(event) {
@@ -782,6 +878,13 @@ async function initPage() {
         reloadMoviesButton.addEventListener('click', async () => {
             if (isMutating || isLoadingMovies) return
             await loadMovies()
+        })
+
+        moviePosterInput.addEventListener('change', handlePosterFileChange)
+        clearPosterButton.addEventListener('click', () => {
+            moviePosterInput.value = ''
+            selectedPosterBase64 = null
+            updatePosterPreviewUi()
         })
 
         movieForm.addEventListener('submit', handleFormSubmit)
