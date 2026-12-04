@@ -235,7 +235,8 @@ class AdminMovieIntegrationTest extends AdminApiTestBase {
         String tokenQl = tokenQuanLy();
         String maPhim = ma("P");
         String maPhong = ma("PC");
-        byte[] hinhAnhGoc = new byte[] { 1, 2, 3, 4, 5 };
+        byte[] hinhAnhGoc = new org.springframework.core.io.ClassPathResource("static/images/movies/P001.jpg")
+                .getInputStream().readAllBytes();
 
         Phim phimGoc = new Phim(
                 maPhim,
