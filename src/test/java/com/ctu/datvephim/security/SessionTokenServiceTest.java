@@ -262,4 +262,36 @@ class SessionTokenServiceTest {
         assertThrows(AuthenticationCredentialsNotFoundException.class,
                 () -> currentUserService.layNguoiDungHienTai());
     }
+
+    @Test
+    @DisplayName("SessionTokenService từ chối thời hạn không dương và bỏ qua tham số thu hồi rỗng")
+    void sessionTokenServiceKiemTraThamSoBienVaDonDep() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SessionTokenService(nguoiDungRepository, clock, Duration.ZERO));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SessionTokenService(nguoiDungRepository, clock, Duration.ofSeconds(-5)));
+
+        // Bỏ qua an toàn khi tham số thu hồi / dọn dẹp null hoặc chỉ có khoảng trắng
+        tokenService.thuHoiToken(null);
+        tokenService.thuHoiToken("   ");
+        tokenService.thuHoiTatCaTokenCuaTaiKhoan(null);
+        tokenService.thuHoiTatCaTokenCuaTaiKhoan("   ");
+        tokenService.donDepTokenLoiThoi(null);
+        tokenService.donDepTokenLoiThoi("   ");
+
+        // Header Bearer chứa khoảng trắng bên trong token bị từ chối
+        assertTrue(SessionTokenService.trichXuatBearerToken("Bearer token1 token2").isEmpty());
+
+        // Tạo token 1, cho hết hạn rồi tạo token 2 để kích hoạt dọn phiên hết hạn
+        String tokenCu = tokenService.taoToken(khachHang1);
+        clock.tien(Duration.ofHours(3));
+        String tokenMoi = tokenService.taoToken(khachHang1);
+        assertTrue(tokenService.xacThucToken(tokenCu).isEmpty());
+        assertTrue(tokenService.xacThucToken(tokenMoi).isPresent());
+
+        // Tài khoản bị xóa khỏi Repository thì không xác thực được token và không được cấp mới
+        nguoiDungRepository.deleteById("KH001");
+        assertTrue(tokenService.xacThucToken(tokenMoi).isEmpty());
+        assertThrows(IllegalStateException.class, () -> tokenService.taoToken(khachHang1));
+    }
 }

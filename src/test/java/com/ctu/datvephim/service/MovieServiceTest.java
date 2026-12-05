@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -572,5 +573,40 @@ class MovieServiceTest {
         assertThrows(IllegalArgumentException.class, () -> movieService.timPhimDangKinhDoanhTheoTen(""));
         assertThrows(IllegalArgumentException.class, () -> movieService.timPhimDangKinhDoanhTheoTen("   "));
         verifyNoInteractions(phimRepository);
+    }
+
+    @Test
+    @DisplayName("Kiểm tra bất biến mô hình Phim: chuẩn hóa dữ liệu tùy chọn, thống kê đánh giá và equals")
+    void testPhimBatBienVaEquals() {
+        Phim phim = new Phim(
+                "P100", "Phim Chuan Hoa", LocalDate.of(2026, 3, 1), 100,
+                "Dao Dien X", "Viet Nam", null, null, null, null, true);
+        assertEquals("", phim.getMoTa());
+        assertTrue(phim.getTheLoai().isEmpty());
+        assertTrue(phim.getDienVien().isEmpty());
+
+        phim.capNhatThongTin("Phim Cap Nhat", LocalDate.of(2026, 4, 1), 110,
+                "Dao Dien Y", "Han Quoc", null, null, null, null);
+        assertEquals("", phim.getMoTa());
+
+        assertThrows(IllegalArgumentException.class, () -> new Phim(
+                " ", "Ten", LocalDate.of(2026, 3, 1), 100, "DD", "VN", "", null, null, null, true));
+        assertThrows(IllegalArgumentException.class, () -> new Phim(
+                "P101", "Ten", null, 100, "DD", "VN", "", null, null, null, true));
+        assertThrows(IllegalArgumentException.class, () -> new Phim(
+                "P101", "Ten", LocalDate.of(2026, 3, 1), 0, "DD", "VN", "", null, null, null, true));
+
+        assertThrows(IllegalArgumentException.class, () -> phim.capNhatThongKeDanhGia(-0.1, 1));
+        assertThrows(IllegalArgumentException.class, () -> phim.capNhatThongKeDanhGia(5.1, 1));
+        assertThrows(IllegalArgumentException.class, () -> phim.capNhatThongKeDanhGia(Double.NaN, 1));
+        assertThrows(IllegalArgumentException.class, () -> phim.capNhatThongKeDanhGia(4.0, -1));
+        assertThrows(IllegalArgumentException.class, () -> phim.capNhatThongKeDanhGia(4.0, 0));
+
+        Phim cungMa = new Phim(
+                "P100", "Ten Khac", LocalDate.of(2026, 5, 1), 90,
+                "DD", "VN", "", null, null, null, true);
+        assertTrue(phim.equals(phim));
+        assertTrue(phim.equals(cungMa));
+        assertFalse(phim.equals("P100"));
     }
 }

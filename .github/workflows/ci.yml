@@ -1,0 +1,212 @@
+name: Java CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17 and Maven cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Check build environment
+        run: |
+          java -version
+          javac -version
+          mvn -version
+
+      - name: Run Maven clean verify (Test + JaCoCo Quality Gate + Package)
+        run: mvn -B clean verify
+
+      - name: Inspect JaCoCo coverage report
+        if: always()
+        run: |
+          if [ ! -f target/site/jacoco/jacoco.xml ]; then
+            echo "JaCoCo XML report not found."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          root = ET.parse("target/site/jacoco/jacoco.xml").getroot()
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          lines = ["### JaCoCo Coverage Summary", "", "| Counter | Covered | Missed | Ratio |", "| :--- | ---: | ---: | ---: |"]
+          for c in root.findall("counter"):
+              ctype = c.attrib["type"]
+              cov = int(c.attrib["covered"])
+              mis = int(c.attrib["missed"])
+              tot = cov + mis
+              ratio = (cov / tot * 100.0) if tot > 0 else 100.0
+              row = f"| {ctype} | {cov} | {mis} | {ratio:.2f}% |"
+              lines.append(row)
+              print(f"{ctype}: {cov}/{tot} ({ratio:.2f}%)")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Validate Executable Fat JAR
+        run: |
+          JAR_PATH="target/dat-ve-phim-1.0.0.jar"
+          test -f "$JAR_PATH"
+          ls -lh "$JAR_PATH"
+
+          MANIFEST=$(unzip -p "$JAR_PATH" META-INF/MANIFEST.MF)
+          echo "$MANIFEST"
+          echo "$MANIFEST" | grep -q "Start-Class: com.ctu.datvephim.DatVePhimApplication"
+
+          JAR_CONTENTS=$(jar tf "$JAR_PATH")
+          echo "$JAR_CONTENTS" | grep -q "^BOOT-INF/classes/application.properties$"
+          echo "$JAR_CONTENTS" | grep -q "^BOOT-INF/classes/static/index.html$"
+          echo "$JAR_CONTENTS" | grep -q "^BOOT-INF/lib/"
+
+          mkdir -p target/smoke-test
+          sha256sum "$JAR_PATH" | tee target/smoke-test/jar-sha256.txt
+
+      - name: Run Smoke Test on Executable JAR
+        run: |
+          set -euo pipefail
+          JAR_PATH="target/dat-ve-phim-1.0.0.jar"
+          REPORT_DIR="target/smoke-test"
+          REPORT_FILE="$REPORT_DIR/smoke-test-report.txt"
+          APP_LOG="$REPORT_DIR/application.log"
+          mkdir -p "$REPORT_DIR"
+
+          if [ -f scripts/smoke-test.sh ]; then
+            echo "Running project smoke-test script: scripts/smoke-test.sh" | tee "$REPORT_FILE"
+            chmod +x scripts/smoke-test.sh
+            bash scripts/smoke-test.sh "$JAR_PATH" 2>&1 | tee -a "$REPORT_FILE"
+            exit 0
+          fi
+
+          # Fallback built-in smoke test (used until scripts/smoke-test.sh is merged)
+          SMOKE_DIR=$(mktemp -d)
+          cp "$JAR_PATH" "$SMOKE_DIR/dat-ve-phim-1.0.0.jar"
+          APP_PID=""
+
+          cleanup() {
+            if [ -n "$APP_PID" ] && kill -0 "$APP_PID" 2>/dev/null; then
+              kill -TERM "$APP_PID" 2>/dev/null || true
+              for _ in $(seq 1 20); do
+                if ! kill -0 "$APP_PID" 2>/dev/null; then
+                  break
+                fi
+                sleep 0.5
+              done
+              if kill -0 "$APP_PID" 2>/dev/null; then
+                kill -KILL "$APP_PID" 2>/dev/null || true
+              fi
+              wait "$APP_PID" 2>/dev/null || true
+            fi
+            rm -rf "$SMOKE_DIR"
+          }
+          trap cleanup EXIT
+
+          echo "=== Runtime Smoke Test (Independent JAR) ===" > "$REPORT_FILE"
+          java -jar "$SMOKE_DIR/dat-ve-phim-1.0.0.jar" \
+            --spring.profiles.active=dev \
+            --server.port=8080 > "$APP_LOG" 2>&1 &
+          APP_PID=$!
+
+          READY=0
+          for _ in $(seq 1 45); do
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              echo "FAIL: Application process exited unexpectedly." | tee -a "$REPORT_FILE"
+              cat "$APP_LOG"
+              exit 1
+            fi
+            if curl -fsS "http://127.0.0.1:8080/api/movies" >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "FAIL: Application did not become ready within timeout." | tee -a "$REPORT_FILE"
+            cat "$APP_LOG"
+            exit 1
+          fi
+          echo "PASS: Application started from standalone JAR" | tee -a "$REPORT_FILE"
+
+          check_status() {
+            local url="$1"
+            local expected="$2"
+            local code
+            code=$(curl -s -o /tmp/smoke_body.txt -w "%{http_code}" "http://127.0.0.1:8080${url}")
+            if [ "$code" != "$expected" ]; then
+              echo "FAIL: GET ${url} -> HTTP ${code} (expected ${expected})" | tee -a "$REPORT_FILE"
+              exit 1
+            fi
+            echo "PASS: GET ${url} -> HTTP ${code}" | tee -a "$REPORT_FILE"
+          }
+
+          check_status "/" "200"
+          check_status "/pages/movies.html" "200"
+          check_status "/css/global.css" "200"
+          check_status "/js/api/httpClient.js" "200"
+
+          check_status "/api/movies" "200"
+          grep -q '"P001"' /tmp/smoke_body.txt
+          echo "PASS: Demo movies data verified (P001 present)" | tee -a "$REPORT_FILE"
+
+          check_status "/api/showtimes/available" "200"
+          grep -q '"SC001"' /tmp/smoke_body.txt
+          echo "PASS: Demo showtimes data verified (SC001 present)" | tee -a "$REPORT_FILE"
+
+          check_status "/api/users/me" "401"
+          check_status "/api/bookings/me" "401"
+
+          echo "SMOKE TEST PASSED" | tee -a "$REPORT_FILE"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+          if-no-files-found: warn
+
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: target/site/jacoco/
+          if-no-files-found: warn
+
+      - name: Upload runtime smoke test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-smoke-test-report
+          path: target/smoke-test/
+          if-no-files-found: warn
+
+      - name: Upload runnable Executable JAR
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runnable-application-jar
+          path: target/dat-ve-phim-1.0.0.jar
+          if-no-files-found: error
