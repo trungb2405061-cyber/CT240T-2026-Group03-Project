@@ -3,7 +3,7 @@
 ![Java](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F)
 ![Maven](https://img.shields.io/badge/Build-Maven-C71A36)
-![CI/CD](https://img.shields.io/badge/CI%2FCD-Pending-lightgrey)
+[![Java CI/CD Pipeline](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml)
 ![Coverage](https://img.shields.io/badge/JaCoCo-Pending-lightgrey)
 ![Release](https://img.shields.io/badge/Release-Pending-lightgrey)
 
