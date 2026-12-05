@@ -181,7 +181,8 @@ Toàn bộ backend, frontend và runtime dependencies được đóng gói bằn
 
 ## 9. Tài liệu liên quan
 
-- [Sơ đồ lớp StarUML](../../DatVePhim_ClassDiagram.mdj)
+- [Sơ đồ lớp StarUML](DatVePhim_ClassDiagram.mdj)
 - [Đặc tả REST API](../api/rest-api.md)
 - [Bảng Test Cases](../testing/CT240T-Group03-TestCases.xlsx)
 - [README dự án](../../README.md)
+- [Kết quả nghiệm thu](../release/validation.md)

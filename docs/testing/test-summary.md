@@ -65,7 +65,10 @@ Các bảng kiểm thử nghiệp vụ chi tiết của từng Service tiếp t�
 - Errors = 0.
 - Không bỏ qua kiểm thử bắt buộc.
 - Line Coverage đạt tối thiểu 85%.
-- Branch Coverage được theo dõi theo tiêu chí chất lượng của nhóm.
+- Branch Coverage đạt tối thiểu 75%.
+- Branch Coverage phấn đấu đạt 80%.
+- JaCoCo Quality Gate được kiểm tra tại giai đoạn Maven verify.
+- Smoke Test trên Executable JAR thành công.
 - Không còn lỗi nghiêm trọng ảnh hưởng đến phát hành.
 
 ## 6. Hướng dẫn chạy kiểm thử
