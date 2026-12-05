@@ -4,8 +4,10 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F)
 ![Maven](https://img.shields.io/badge/Build-Maven-C71A36)
 [![Java CI/CD Pipeline](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/JaCoCo-Pending-lightgrey)
-![Release](https://img.shields.io/badge/Release-Pending-lightgrey)
+![Tests](https://img.shields.io/badge/Tests-899%20passed-brightgreen)
+![Line Coverage](https://img.shields.io/badge/Line%20Coverage-92.03%25-brightgreen)
+![Branch Coverage](https://img.shields.io/badge/Branch%20Coverage-76.81%25-brightgreen)
+[![Version](https://img.shields.io/badge/Version-1.0.0-blue)](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases)
 
 > **Học phần:** CT240 - Nguyên lý xây dựng phần mềm 
 >
@@ -193,7 +195,7 @@ Không cần cài Maven, Node.js, IDE hoặc hệ quản trị cơ sở dữ li�
 
 ### 7.1. Tải bản phát hành
 
-Truy cập [GitHub Releases](../../releases) và tải file JAR của phiên bản chính thức sau khi bản phát hành được công bố.
+Truy cập [GitHub Releases](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases) và tải file JAR của phiên bản chính thức sau khi bản phát hành được công bố.
 
 Tên file: **dat-ve-phim-1.0.0.jar**
 
@@ -381,20 +383,43 @@ Quá trình build không đạt yêu cầu nếu kiểm thử thất bại hoặ
 
 Sử dụng `mvn clean verify` để kiểm tra đầy đủ các điều kiện chất lượng và đóng gói sản phẩm.
 
-### 9.4. Kết quả kiểm thử phiên bản chính thức
+### 9.4. Kết quả kiểm thử phiên bản nghiệm thu
+
+Kết quả được ghi nhận từ quá trình kiểm thử trên bản clone sạch
+của phiên bản 1.0.0 ngày 05/12/2026.
 
 | **Chỉ số** | **Kết quả nghiệm thu** |
 | --- | --- |
-| **Commit đã kiểm thử** | Chưa nghiệm thu |
-| **Tests run** | Chưa nghiệm thu |
-| **Failures / Errors / Skipped** | Chưa nghiệm thu |
-| **Line Coverage** | Chưa nghiệm thu |
-| **Branch Coverage** | Chưa nghiệm thu |
-| **Smoke Test** | Chưa nghiệm thu |
+| Commit đã kiểm thử | `7cc31ae8d8725ede9510a4be5a8a0b4211dcd689` |
+| Maven Verify | BUILD SUCCESS |
+| Tests run | 899 |
+| Passed | 899 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Tỷ lệ kiểm thử thành công | 100% |
+| Line Coverage | 92.03% |
+| Branch Coverage | 76.81% |
+| Instruction Coverage | 90.85% |
+| Method Coverage | 92.77% |
+| Class Coverage | 100% |
+| JaCoCo Quality Gate | Pass |
+| Executable Fat JAR | Đóng gói thành công |
+| Smoke Test | Pass |
+| Thời gian Maven Verify | 1 phút 12 giây |
 
-Kết quả chính thức được cập nhật sau khi phiên bản tích hợp hoàn thành kiểm thử và đạt các điều kiện phát hành.
+Line Coverage và Branch Coverage đều đạt ngưỡng chất lượng
+được cấu hình trong Maven Project.
 
-Chi tiết các trường hợp kiểm thử được lưu tại [Bảng Test Cases](docs/testing/CT240T-Group03-TestCases.xlsx).
+Các số liệu trên phản ánh commit đã được kiểm thử.
+Phiên bản phát hành được xác nhận lại thông qua GitHub Actions.
+
+Chi tiết kết quả:
+
+- [Bảng Test Cases](docs/testing/CT240T-Group03-TestCases.xlsx)
+- [Tổng hợp kiểm thử](docs/testing/test-summary.md)
+- [Kết quả nghiệm thu](docs/release/validation.md)
+- [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions)
 
 ## 🔄 10. Quy trình CI/CD
 
@@ -443,7 +468,7 @@ Actions, thực hiện Maven Verify và gọi script Smoke Test.
 
 File JAR được upload khi toàn bộ các bước bắt buộc thành công.
 
-Theo dõi tại [GitHub Actions](../../actions).
+Theo dõi tại [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions).
 
 ## 📁 11. Cấu trúc dự án
 
@@ -535,11 +560,11 @@ JavaDoc cung cấp thông tin về các lớp, Interface, phương thức, tham 
 
 | Thành viên | Nội dung | Pull Requests |
 | --- | --- | --- |
-| Trần Huỳnh Đức Trung | API Catalog, hợp đồng lỗi đặt vé, frontend, đánh giá phim, bảo mật và tài liệu kỹ thuật | [#127](../../pull/127), [#128](../../pull/128), [#134](../../pull/134), [#138](../../pull/138), [#141](../../pull/141), [#142](../../pull/142), [#170](../../pull/170) |
-| Nguyễn Thị Thuỳ Trang | Tra cứu phim, API đặt vé, chọn ghế, quản lý phòng và lịch, đồng thời, UML và kiểm thử sản phẩm đóng gói | [#125](../../pull/125), [#130](../../pull/130), [#135](../../pull/135), [#139](../../pull/139), [#163](../../pull/163), [#167](../../pull/167), [#169](../../pull/169) |
-| Nguyễn Minh Luân | Xác thực API, quản lý đơn, phim, Worker, hồi quy, poster, đóng gói và CI/CD | [#129](../../pull/129), [#136](../../pull/136), [#137](../../pull/137), [#140](../../pull/140), [#162](../../pull/162), [#164](../../pull/164), [#165](../../pull/165), [#166](../../pull/166), [#168](../../pull/168) |
+| Trần Huỳnh Đức Trung | API Catalog, hợp đồng lỗi đặt vé, frontend, đánh giá phim, bảo mật và tài liệu kỹ thuật | [#127](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/127), [#128](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/128), [#134](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/134), [#138](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/138), [#141](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/141), [#142](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/142), [#170](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/170) |
+| Nguyễn Thị Thuỳ Trang | Tra cứu phim, API đặt vé, chọn ghế, quản lý phòng và lịch, đồng thời, UML và kiểm thử sản phẩm đóng gói | [#125](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/125), [#130](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/130), [#135](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/135), [#139](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/139), [#163](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/163), [#167](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/167), [#169](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/169) |
+| Nguyễn Minh Luân | Xác thực API, quản lý đơn, phim, Worker, hồi quy, poster, đóng gói và CI/CD | [#129](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/129), [#136](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/136), [#137](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/137), [#140](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/140), [#162](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/162), [#164](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/164), [#165](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/165), [#166](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/166), [#168](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/168) |
 
-[Xem toàn bộ Pull Requests đã merge](../../pulls?q=is%3Apr+is%3Amerged)
+[Xem toàn bộ Pull Requests đã merge](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pulls?q=is%3Apr+is%3Amerged)
 
 ## 🌿 14. Quy trình quản lý mã nguồn
 
@@ -579,9 +604,9 @@ ci(scope): mo ta tu dong hoa
 Các bản phát hành chính thức và hướng dẫn sử dụng được
 cung cấp thông qua GitHub Releases.
 
-- [GitHub Releases](../../releases)
-- [GitHub Actions](../../actions)
-- [Pull Requests](../../pulls)
+- [GitHub Releases](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases)
+- [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions)
+- [Pull Requests](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pulls)
 
 ## ⚠️ 16. Giới hạn hệ thống
 
