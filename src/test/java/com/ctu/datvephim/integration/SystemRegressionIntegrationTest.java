@@ -349,8 +349,9 @@ class SystemRegressionIntegrationTest extends AdminApiTestBase {
             AuthService authService = context.getBean(AuthService.class);
             DanhGiaService danhGiaService = context.getBean(DanhGiaService.class);
 
-            // 1. Có 3 phim đang kinh doanh (P001, P002 từ DemoDataConfig và P-REVIEW-DEMO từ ReviewDemoDataConfig)
-            assertEquals(3, movieService.layPhimDangKinhDoanh().size());
+            // 1. 5 phim dang kinh doanh tu DemoDataConfig + P-REVIEW-DEMO; P006 da ngung
+            assertEquals(6, movieService.layPhimDangKinhDoanh().size());
+            assertEquals(7, movieService.layTatCaPhim().size());
 
             // 2. Phòng PC001 có đủ ghế thường và ghế VIP
             var ghePhong1 = phongService.layDanhSachGhe("PC001");
