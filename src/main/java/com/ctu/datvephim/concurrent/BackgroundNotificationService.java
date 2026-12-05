@@ -29,6 +29,14 @@ import java.util.logging.Logger;
  * - {@code SHUTTING_DOWN}: ngừng nhận tác vụ mới, phối hợp với các Producer đang gửi dở,
  *   chờ Worker xử lý hết các tác vụ đã nhận trong thời gian cấu hình trước khi dừng cưỡng bức.
  * - {@code TERMINATED}: chỉ được xác lập khi toàn bộ Worker thực sự đã kết thúc.
+ * 
+ * Hàng đợi có sức chứa giới hạn. Producer có thể chờ trong khoảng thời gian cấu hình để đưa tác vụ vào hàng đợi.
+ * Việc tiếp nhận tác vụ không đồng nghĩa tác vụ đã được Worker xử lý thành công.
+ *
+ * Dịch vụ thông báo hoạt động độc lập với kết quả nghiệp vụ đặt vé hoặc hủy vé đã hoàn tất. 
+ * Lỗi xử lý thông báokhông được sử dụng để hoàn tác nghiệp vụ đã thành công.
+ *
+ * Hàng đợi nằm trong bộ nhớ, không bảo đảm lưu trữ tác vụ bền vững khi tiến trình Java bị dừng đột ngột.
  */
 public class BackgroundNotificationService {
 

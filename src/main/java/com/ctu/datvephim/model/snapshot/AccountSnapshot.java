@@ -16,9 +16,17 @@ public record AccountSnapshot(
         LocalDate ngaySinh, String diaChi, String gioiTinh, String vaiTro,
         TrangThaiTaiKhoan trangThaiTaiKhoan, Integer diemTichLuy) {
 
-    /**
-     * Tạo bản chụp hồ sơ trong phạm vi Monitor Lock của tài khoản.
-     */
+	/**
+	 * Tạo bản chụp thông tin tài khoản trong phạm vi Monitor Lock của đối tượng người dùng.
+	 *
+	 * Kết quả không chứa mật khẩu, giá trị băm mật khẩu hoặc token xác thực.
+	 *
+	 * Việc chụp các trường trong cùng vùng đồng bộ giúp tránh đọc hồ sơ đang được cập nhật dở dang.
+	 *
+	 * @param nguoiDung đối tượng tài khoản cần tạo snapshot
+	 * @return snapshot bất biến của thông tin tài khoản
+	 * @throws NullPointerException nếu người dùng là null
+	 */
     public static AccountSnapshot from(NguoiDung nguoiDung) {
         Objects.requireNonNull(nguoiDung, "Người dùng không được null!");
         synchronized (nguoiDung) {

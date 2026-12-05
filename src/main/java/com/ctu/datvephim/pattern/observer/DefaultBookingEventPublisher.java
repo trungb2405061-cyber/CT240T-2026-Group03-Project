@@ -15,6 +15,12 @@ import java.util.logging.Logger;
  *   và phát sự kiện cùng lúc mà không bị lỗi duyệt danh sách.
  * - Lỗi (RuntimeException) của một Listener được ghi log và không làm các Listener
  *   phía sau bị bỏ qua, cũng không làm lỗi lan ngược về nơi phát sự kiện.
+ *   
+ * Việc gọi Listener được thực hiện đồng bộ trên luồng phát sự kiện. 
+ * Bản thân Publisher không tạo Thread Pool riêng để thực thi Listener.
+ *
+ * Danh sách Listener sử dụng CopyOnWriteArrayList, cho phép duyệt và thay đổi đăng ký đồng thời.
+ * Một lượt phát đang diễn ra có thể tiếp tục sử dụng danh sách Listener đã được chụp tại thời điểm bắt đầu duyệt.
  */
 public class DefaultBookingEventPublisher implements BookingEventPublisher {
 

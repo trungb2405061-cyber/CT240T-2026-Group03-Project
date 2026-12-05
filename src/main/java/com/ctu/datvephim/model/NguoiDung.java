@@ -14,6 +14,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * Mã định danh của người dùng không thay đổi sau khi khởi tạo.
  * Các thông tin bắt buộc phải khác null và không được để trống.
+ * 
+ * Các thao tác đọc và cập nhật trạng thái tài khoản sử dụng Monitor Lock của đối tượng khi cần đồng bộ.
+ *
+ * Phiên bản xác thực được sử dụng để phát hiện những kết quả đăng nhập và token không còn hợp lệ khi thông tin xác thực hoặc trạng thái tài khoản thay đổi.
+ *
+ * Đồng bộ từng phương thức không thay thế việc phối hợp nhiều thao tác liên tiếp tại tầng Service.
  */
 public abstract class NguoiDung {
 	// Thuộc tính 

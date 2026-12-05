@@ -6,6 +6,22 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Đại diện cho một bộ phim trong hệ thống đặt vé xem phim.
+ *
+ * Lưu trữ thông tin phim, ảnh bìa, thể loại, diễn viên, trạng thái kinh doanh và thống kê đánh giá.
+ *
+ * Bất biến nghiệp vụ:
+ * - Mã phim không thay đổi sau khi khởi tạo.
+ * - Thời lượng phim phải lớn hơn 0.
+ * - Điểm đánh giá nằm trong khoảng từ 0 đến 5.
+ * - Số lượng đánh giá không được âm.
+ * - Phim chưa có đánh giá thì điểm đánh giá bằng 0.
+ *
+ * Ảnh bìa được sao chép khi nhận vào và trả ra để bảo vệ dữ liệu nội bộ. Các danh sách được sao chép về cấu trúc, nhưng không sao chép sâu từng đối tượng thể loại.
+ *
+ * Đây là đối tượng có trạng thái thay đổi. Việc phối hợp đọc và cập nhật đồng thời được thực hiện bởi tầng Service thông qua cơ chế điều phối khóa dùng chung.
+ */
 public class Phim {
 	// Thuộc tính
 	private final String maPhim;
@@ -47,7 +63,7 @@ public class Phim {
 	 * @param hinhAnh hình ảnh phim
 	 * @param theLoai danh sách thể loại
 	 * @param dienVien danh sách diễn viên
-	 * @param dangKinhDoanh trạng thái kinh doanh ban đầu của phim
+	 * @param dangkinhdoanh trạng thái kinh doanh ban đầu của phim
 	 * @throws IllegalArgumentException nếu thông tin không hợp lệ
 	 */
 	public Phim(String maPhim, String tenPhim,
@@ -124,6 +140,13 @@ public class Phim {
         return moTa;
     }
 
+    /**
+     * Lấy bản sao dữ liệu ảnh bìa của phim.
+     *
+     * Việc thay đổi mảng byte được trả về không làm thay đổi dữ liệu ảnh đang được lưu trong đối tượng phim.
+     *
+     * @return bản sao dữ liệu ảnh, hoặc null nếu phim chưa có ảnh
+     */
     public byte[] getHinhAnh() {
         return saoChepHinhAnh(hinhAnh);
     }
@@ -148,7 +171,27 @@ public class Phim {
         return dangKinhDoanh;
     }
     
-    // Cập nhật thông tin phim
+    /**
+     * Cập nhật các thông tin mô tả của phim.
+     *
+     * Kiểm tra các thông tin bắt buộc và thời lượng trước khi cập nhật. Giữ nguyên mã phim, trạng thái kinh doanh và thống kê đánh giá.
+     *
+     * Phương thức sao chép dữ liệu ảnh và cấu trúc danh sách đầu vào. Nếu ảnh truyền vào là null, ảnh trong Model
+     * được đặt thành null. Chính sách giữ ảnh cũ khi không tải ảnh mới được thực hiện tại tầng Service.
+     *
+     * Bên gọi chịu trách nhiệm đồng bộ khi đối tượng phim được chia sẻ giữa nhiều luồng.
+     *
+     * @param tenPhim tên phim mới
+     * @param ngayPhatHanh ngày phát hành
+     * @param thoiLuong thời lượng phim tính bằng phút
+     * @param tenDaoDien tên đạo diễn
+     * @param quocGia quốc gia sản xuất
+     * @param moTa mô tả phim
+     * @param hinhAnh dữ liệu ảnh bìa
+     * @param theLoai danh sách thể loại
+     * @param dienVien danh sách diễn viên
+     * @throws IllegalArgumentException nếu thông tin bắt buộc không hợp lệ
+     */
     public void capNhatThongTin(String tenPhim, LocalDate ngayPhatHanh, int thoiLuong, String tenDaoDien, String quocGia, String moTa, byte[] hinhAnh, List<TheLoai> theLoai, List<String> dienVien) {
     		// Kiểm tra dữ liệu trước khi cập nhật
     		String tenMoi = kiemTraChuoiBatBuoc(tenPhim, "Ten phim");
@@ -185,7 +228,18 @@ public class Phim {
 	    this.dangKinhDoanh = true;
 	}
     
-    // Cập nhật thống kê đánh giá
+	/**
+	 * Cập nhật điểm trung bình và số lượng đánh giá của phim.
+	 *
+	 * Điểm đánh giá phải là số hữu hạn trong khoảng từ 0 đến 5.
+	 * Số lượng đánh giá không được âm. Nếu chưa có đánh giá, điểm đánh giá phải bằng 0.
+	 *
+	 * Tầng Service chịu trách nhiệm bảo đảm thống kê phù hợp với dữ liệu đánh giá và đồng bộ thao tác cập nhật.
+	 *
+	 * @param xepHang điểm đánh giá trung bình
+	 * @param soLuongDanhGia tổng số đánh giá
+	 * @throws IllegalArgumentException nếu thống kê không hợp lệ
+	 */
     public void capNhatThongKeDanhGia(double xepHang, int soLuongDanhGia) {
     		if(!Double.isFinite(xepHang) || xepHang < 0 || xepHang > 5)
     			throw new IllegalArgumentException("Xep hang phai nam trong khoang tu 0 den 5!");

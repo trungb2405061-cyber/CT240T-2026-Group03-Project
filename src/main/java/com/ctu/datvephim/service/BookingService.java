@@ -38,11 +38,23 @@ import com.ctu.datvephim.util.ValidationUtils;
 import com.ctu.datvephim.pattern.observer.BookingEvent;
 import com.ctu.datvephim.pattern.observer.BookingEventPublisher;
 /**
- * Xử lý nghiệp vụ đặt vé, kiểm tra ghế, tra cứu lịch sử và hủy đơn đặt vé xem phim.
+ * Điều phối các nghiệp vụ đặt vé, tra cứu ghế, quản lý lịch sử và hủy đơn đặt vé xem phim.
  *
- * Dữ liệu được quản lý thông qua các Repository của suất chiếu, vé xem phim và đơn đặt vé.
- * Sau khi đặt hoặc hủy vé thành công, dịch vụ phát một BookingEvent qua BookingEventPublisher (Observer Pattern).
- *  Dịch vụ không biết có những Listener nào và không gửi thông báo trực tiếp.
+ * Bất biến nghiệp vụ quan trọng: một ghế trong cùng một suất chiếu chỉ có tối đa một vé còn hiệu lực.
+ *
+ * Quy ước thứ tự chiếm khóa:
+ * - Read Lock của BookingOperationCoordinator.
+ * - Khóa hóa đơn nếu nghiệp vụ cần bảo vệ hóa đơn.
+ * - Các khóa ghế theo chỉ số stripe tăng dần.
+ *
+ * Các khóa được giải phóng theo thứ tự ngược lại. Các thao tác quản lý sử dụng cùng Coordinator để tránh thay đổi cấu hình phim, phòng hoặc suất chiếu trong quá trình đặt vé.
+ *
+ * Dịch vụ thực hiện rollback thủ công khi thao tác lưu trữ thất bại và tạo snapshot trong vùng khóa đối với những API cần dữ liệu trả về nhất quán.
+ *
+ * Sự kiện đặt hoặc hủy vé thành công được phát thông qua BookingEventPublisher sau khi giải phóng các khóa nghiệp vụ.
+ * Dịch vụ không trực tiếp xử lý thông báo.
+ *
+ * Cơ chế đồng bộ có hiệu lực trong phạm vi một JVM và yêu cầu các nghiệp vụ liên quan tuân thủ cùng quy ước khóa.
  */
 public class BookingService {
 	private static final Logger LOGGER = Logger.getLogger(BookingService.class.getName());
@@ -129,7 +141,6 @@ public class BookingService {
 	    this.coordinator = Objects.requireNonNull(coordinator,"BookingOperationCoordinator không được null!");
 	}
 
-
 	/**
 	 * Kiểm tra các điều kiện nghiệp vụ cho phép đặt vé
 	 * đối với một suất chiếu.
@@ -176,42 +187,65 @@ public class BookingService {
 	    }
 	}
 
-
-
 	/**
-	 * 1. Tạo đơn đặt vé cho một hoặc nhiều ghế của cùng suất chiếu.
+	 * Tạo đơn đặt vé cho một hoặc nhiều ghế trong cùng suất chiếu.
 	 *
 	 * Tiền điều kiện:
-	 * - Khách hàng tồn tại và tài khoản đang hoạt động.
-	 * - Suất chiếu đáp ứng các điều kiện đặt vé.
+	 * - Khách hàng không null và tài khoản đang hoạt động.
+	 * - Suất chiếu tồn tại, chưa bắt đầu và ở trạng thái SAP_CHIEU.
+	 * - Phòng chiếu hoạt động và phim đang được kinh doanh.
 	 * - Danh sách ghế không null, không rỗng và không trùng mã.
-	 * - Các ghế thuộc phòng chiếu và còn trống.
+	 * - Các ghế tồn tại trong phòng chiếu và chưa được đặt.
 	 *
 	 * Hậu điều kiện:
-	 * - Nếu thành công, tạo hóa đơn và các vé tương ứng.
-	 * - Giá vé bằng giá suất chiếu cộng phụ phí ghế.
-	 * - Các ghế được khóa trong quá trình kiểm tra và lưu.
-	 * - Nếu lưu thất bại, yêu cầu rollback các vé đã lưu.
-	 * - Luôn giải phóng các khóa đã chiếm.
-	 * - Phát sự kiện DAT_VE_THANH_CONG sau khi lưu thành công và đã giải phóng mọi khóa.
+	 * - Tạo hóa đơn và các vé tương ứng nếu thành công.
+	 * - Giá từng vé bằng giá suất chiếu cộng phụ phí ghế.
+	 * - Hóa đơn mới ở trạng thái CHUA_THANH_TOAN.
+	 * - Phát sự kiện đặt vé thành công sau khi giải phóng khóa.
 	 *
-	 * @param khachHang khách hàng đặt vé
+	 * Bất biến và xử lý đồng thời:
+	 * - Mỗi ghế trong một suất chiếu có tối đa một vé còn hiệu lực.
+	 * - Dịch vụ chiếm khóa Coordinator, khóa hóa đơn và khóa ghế theo thứ tự quy định trước khi kiểm tra lại và lưu dữ liệu.
+	 *
+	 * Xử lý thất bại:
+	 * Nếu việc lưu vé hoặc hóa đơn thất bại, dịch vụ cố gắng hoàn tác các vé đã lưu. Lỗi hoàn tác được ghi nhận cùng lỗi gốc. Các khóa đã chiếm được giải phóng kể cả khi có ngoại lệ.
+	 *
+	 * Phương thức trả về đối tượng hóa đơn nghiệp vụ có thể thay đổi, không phải snapshot bất biến.
+	 *
+	 * @param khachHang khách hàng thực hiện đặt vé
 	 * @param maSuatChieu mã suất chiếu
 	 * @param danhSachMaGhe danh sách mã ghế cần đặt
-	 * @return hóa đơn vừa tạo
+	 * @return hóa đơn vừa được tạo
+	 * @throws NullPointerException nếu khách hàng là null
+	 * @throws IllegalArgumentException nếu mã hoặc danh sách ghế không hợp lệ
 	 * @throws EntityNotFoundException nếu không tìm thấy suất chiếu hoặc ghế
 	 * @throws BookingNotAllowedException nếu không đủ điều kiện đặt vé
 	 * @throws SeatUnavailableException nếu ghế đã được đặt
-	 * @throws DuplicateKeyException nếu khóa dữ liệu bị trùng
-	 * @throws IllegalArgumentException nếu danh sách ghế không hợp lệ
+	 * @throws DuplicateKeyException nếu mã dữ liệu cần lưu bị trùng
 	 */
-	/** Tạo đơn và giữ nguyên hợp đồng trả về HoaDon cho Java Core cũ. */
 	public HoaDon taoDonDatVe(KhachHang khachHang, String maSuatChieu, List<String> danhSachMaGhe) 
 			throws EntityNotFoundException, BookingNotAllowedException, SeatUnavailableException, DuplicateKeyException {
 	    return taoDonDatVeNoiBo(khachHang, maSuatChieu, danhSachMaGhe).hoaDon();
 	}
 
-	/** Tạo đơn và trả về snapshot được chụp trong vùng khóa nghiệp vụ. */
+	/**
+	 * Tạo đơn đặt vé và trả về snapshot bất biến của kết quả nghiệp vụ.
+	 *
+	 * Áp dụng cùng điều kiện, cơ chế khóa, rollback và phát sự kiện như {@link #taoDonDatVe(KhachHang, String, List)}.
+	 *
+	 * Snapshot được tạo trong vùng khóa trước khi giải phóng khóa nghiệp vụ, giúp tầng REST API không cần đọc lại trạng thái của hóa đơn và vé đang có thể bị thay đổi bởi luồng khác.
+	 *
+	 * @param khachHang khách hàng thực hiện đặt vé
+	 * @param maSuatChieu mã suất chiếu
+	 * @param danhSachMaGhe danh sách mã ghế cần đặt
+	 * @return snapshot của hóa đơn và các vé vừa được tạo
+	 * @throws NullPointerException nếu khách hàng là null
+	 * @throws IllegalArgumentException nếu mã hoặc danh sách ghế không hợp lệ
+	 * @throws EntityNotFoundException nếu không tìm thấy suất chiếu hoặc ghế
+	 * @throws BookingNotAllowedException nếu không đủ điều kiện đặt vé
+	 * @throws SeatUnavailableException nếu ghế đã được đặt
+	 * @throws DuplicateKeyException nếu mã dữ liệu cần lưu bị trùng
+	 */
 	public BookingSnapshot taoDonDatVeSnapshot(KhachHang khachHang, String maSuatChieu, List<String> danhSachMaGhe) throws EntityNotFoundException, BookingNotAllowedException, SeatUnavailableException, DuplicateKeyException {
 	    return taoDonDatVeNoiBo(khachHang, maSuatChieu, danhSachMaGhe).snapshot();
 	}
@@ -393,7 +427,21 @@ public class BookingService {
 	        }
 	    }
 	}
-	/** Tạo snapshot sơ đồ ghế nhất quán dưới Coordinator Read Lock và các khóa ghế. */
+	
+	/**
+	 * Tạo snapshot sơ đồ ghế của một suất chiếu đủ điều kiện đặt vé.
+	 *
+	 * Giữ Coordinator Read Lock và toàn bộ khóa stripe tương ứng với các ghế cần đọc để lấy trạng thái và giá vé dự kiến nhất quán.
+	 * Snapshot được tạo trước khi giải phóng khóa.
+	 *
+	 * Kết quả chỉ phản ánh trạng thái tại thời điểm đọc, không phải cam kết giữ ghế cho một yêu cầu đặt vé trong tương lai.
+	 *
+	 * @param maSuatChieu mã suất chiếu cần tra cứu
+	 * @return snapshot bất biến chứa sơ đồ ghế và giá vé dự kiến
+	 * @throws IllegalArgumentException nếu mã suất chiếu không hợp lệ
+	 * @throws EntityNotFoundException nếu không tìm thấy suất chiếu
+	 * @throws BookingNotAllowedException nếu suất chiếu không đủ điều kiện đặt vé
+	 */
 	public SeatAvailabilitySnapshot laySoDoGheSnapshot(String maSuatChieu) 
 			throws EntityNotFoundException, BookingNotAllowedException {
 	    String maSuatHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maSuatChieu, "Mã suất chiếu");
@@ -425,7 +473,6 @@ public class BookingService {
 	    }
 	}
 
-
     /**
      * 4. Lấy lịch sử các đơn đặt vé của một khách hàng, sắp xếp từ mới nhất đến cũ nhất.
      *
@@ -450,7 +497,19 @@ public class BookingService {
             return Collections.unmodifiableList(ketQua);
         }
     }
-    /** Lấy lịch sử với từng hóa đơn được snapshot dưới khóa riêng. */
+    
+    /**
+     * Truy xuất lịch sử đặt vé dưới dạng các snapshot bất biến.
+     *
+     * Giữ Coordinator Read Lock và lần lượt chiếm khóa của từng hóa đơn trước khi đọc dữ liệu hóa đơn và các vé.
+     *
+     * Mỗi hóa đơn được chụp nhất quán tại thời điểm đọc riêng.
+     * Không bảo đảm toàn bộ lịch sử là một snapshot nguyên tử tại cùng một thời điểm.
+     *
+     * @param maKhachHang mã khách hàng cần tra cứu
+     * @return danh sách snapshot sắp xếp từ mới nhất đến cũ nhất
+     * @throws IllegalArgumentException nếu mã khách hàng không hợp lệ
+     */
     public List<BookingSnapshot> layLichSuDatVeSnapshot(String maKhachHang) {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maKhachHang, "Mã khách hàng");
         try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
@@ -493,7 +552,19 @@ public class BookingService {
                     .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy đơn đặt vé: " + maHopLe));
         }
     }
-    /** Đọc một hóa đơn nhất quán dưới khóa hóa đơn. */
+    
+    /**
+     * Truy xuất thông tin nhất quán của một hóa đơn.
+     *
+     * Chiếm Coordinator Read Lock và khóa hóa đơn tương ứng trước khi tạo snapshot. Không trả trực tiếp Model có thể thay đổi.
+     *
+     * Kiểm tra quyền sở hữu tài nguyên thuộc trách nhiệm của thành phần gọi phương thức trong luồng xử lý REST API.
+     *
+     * @param maDon mã hóa đơn cần tra cứu
+     * @return snapshot bất biến của hóa đơn và các vé
+     * @throws IllegalArgumentException nếu mã đơn không hợp lệ
+     * @throws EntityNotFoundException nếu không tìm thấy hóa đơn
+     */
     public BookingSnapshot layChiTietDonSnapshot(String maDon) throws EntityNotFoundException {
         String maHopLe = ValidationUtils.kiemTraChuoiBatBuoc(maDon, "Mã đơn đặt vé");
         try (BookingOperationCoordinator.LockLease ignored = coordinator.chiemKhoaDoc()) {
@@ -508,7 +579,6 @@ public class BookingService {
             }
         }
     }
-
 
     /**
      * 6. Hủy toàn bộ đơn đặt vé chưa thanh toán.
@@ -538,9 +608,7 @@ public class BookingService {
      * @throws NullPointerException nếu khách hàng là null
      * @throws IllegalArgumentException nếu mã đơn không hợp lệ
      */
-    public void huyDonDatVe(String maDon, KhachHang khachHang)
-            throws EntityNotFoundException, BookingNotAllowedException {
-
+    public void huyDonDatVe(String maDon, KhachHang khachHang) throws EntityNotFoundException, BookingNotAllowedException {
         // 1. Kiểm tra khách hàng
         Objects.requireNonNull(khachHang, "Khách hàng không được null!");
 

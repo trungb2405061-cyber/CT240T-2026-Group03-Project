@@ -87,7 +87,14 @@ public class SessionTokenService {
     }
 
     /**
-     * Chỉ cấp token nếu phiên bản đã xác thực vẫn còn hợp lệ.
+     * Cấp token từ một kết quả xác thực đã được xác minh.
+     *
+     * Kiểm tra lại tài khoản hiện hành, trạng thái hoạt động, email và phiên bản xác thực dưới Monitor Lock của tài khoản.
+     * Chỉ cấp token nếu kết quả xác thực vẫn còn hợp lệ.
+     *
+     * @param ketQua kết quả xác thực đăng nhập
+     * @return token mới được cấp
+     * @throws AuthenticationException nếu thông tin xác thực không còn hợp lệ
      */
     public String taoTokenSauXacThuc(KetQuaXacThuc ketQua) throws AuthenticationException {
         NguoiDung nguoiDung = ketQua.nguoiDung();
@@ -118,7 +125,18 @@ public class SessionTokenService {
     }
 
     /**
-     * Xác thực token dựa trên thời hạn, tài khoản và phiên bản xác thực.
+     * Kiểm tra hiệu lực của token đăng nhập.
+     *
+     * Phiên phải tồn tại, chưa hết hạn và gắn với tài khoản hiện hành đang hoạt động. 
+     * Phiên bản xác thực của token phải khớp với phiên bản hiện tại của tài khoản.
+     *
+     * Token không còn hợp lệ được loại bỏ khi phát hiện.
+     *
+     * Kết quả xác thực phản ánh thời điểm kiểm tra.
+     * Phương thức không bảo đảm tài khoản không bị thay đổi sau khi đã trả kết quả.
+     *
+     * @param token token cần kiểm tra
+     * @return Optional chứa tài khoản hợp lệ hoặc Optional rỗng
      */
     public Optional<NguoiDung> xacThucToken(String token) {
         if (token == null || token.isBlank())
@@ -160,7 +178,11 @@ public class SessionTokenService {
     }
 
     /**
-     * Vô hiệu hóa tất cả phiên hiện tại và kết quả xác thực cũ của tài khoản.
+     * Vô hiệu hóa toàn bộ phiên đăng nhập hiện tại của tài khoản.
+     *
+     * Thay đổi phiên bản xác thực và loại bỏ các token của tài khoản trong phạm vi đồng bộ phù hợp.
+     *
+     * @param maTaiKhoan mã tài khoản cần thu hồi phiên
      */
     public void thuHoiTatCaTokenCuaTaiKhoan(String maTaiKhoan) {
         if (maTaiKhoan == null || maTaiKhoan.isBlank())
@@ -177,7 +199,11 @@ public class SessionTokenService {
     }
     
     /**
-     * Dọn các token thuộc phiên bản cũ mà không thu hồi token mới hợp lệ.
+     * Loại bỏ các token thuộc phiên bản xác thực đã lỗi thời.
+     *
+     * Không thu hồi những token mới có phiên bản xác thực khớp với phiên bản hiện tại của tài khoản.
+     *
+     * @param maTaiKhoan mã tài khoản cần dọn dẹp phiên
      */
     public void donDepTokenLoiThoi(String maTaiKhoan) {
         if (maTaiKhoan == null || maTaiKhoan.isBlank())

@@ -3,7 +3,13 @@ package com.ctu.datvephim.model.snapshot;
 import java.math.BigDecimal;
 import java.util.Objects;
 
-/** Snapshot bất biến của một vé tại một thời điểm đọc nhất quán. */
+/**
+ * Biểu diễn bản chụp bất biến của một vé xem phim.
+ *
+ * Chứa các giá trị cần thiết để tạo dữ liệu phản hồi mà không giữ tham chiếu đến Model vé có thể thay đổi.
+ *
+ * Dữ liệu phản ánh trạng thái của vé tại thời điểm snapshot được tạo, không tự cập nhật khi vé thay đổi.
+ */
 public record TicketSnapshot(String maVe, String maGhe, BigDecimal giaVe, String trangThai) {
     public TicketSnapshot {
         Objects.requireNonNull(maVe, "Mã vé không được null!");

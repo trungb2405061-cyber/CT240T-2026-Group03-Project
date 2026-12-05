@@ -226,8 +226,12 @@ public class BookingOperationCoordinator {
     }
 
     /**
-     * Đối tượng quản lý vòng đời khóa dùng với try-with-resources, bảo đảm mỗi lần chiếm khóa
-     * chỉ được giải phóng đúng một lần.
+     * Đại diện cho một lần chiếm khóa của Coordinator.
+     *
+     * Hỗ trợ try-with-resources để giải phóng khóa khi kết thúc phạm vi sử dụng, kể cả khi tác vụ phát sinh ngoại lệ.
+     *
+     * Đối tượng phải được đóng bởi luồng đã chiếm khóa.
+     * Việc đóng lặp lại hợp lệ trên cùng luồng không giải phóng khóa thêm lần nữa.
      */
     public static final class LockLease implements AutoCloseable {
 

@@ -6,7 +6,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
-/** Cung cấp khóa stripe cho từng cặp suất chiếu và ghế. */
+/**
+ * Cung cấp các khóa dùng chung để đồng bộ nghiệp vụ trên từng cặp suất chiếu và ghế.
+ *
+ * Sử dụng StripedLockManager với 256 khóa cố định.
+ * Cùng một cặp mã suất chiếu và mã ghế luôn được ánh xạ đến cùng một stripe trong phạm vi JVM.
+ *
+ * Nhiều cặp định danh có thể dùng chung một stripe.
+ * Khi xử lý nhiều ghế, các khóa được loại trùng và sắp xếp theo chỉ số stripe để thống nhất thứ tự chiếm khóa.
+ *
+ * Bên gọi chịu trách nhiệm chiếm khóa và giải phóng khóa theo quy ước của nghiệp vụ đặt vé.
+ */
 public final class SeatLockManager {
     private static final int SO_LUONG_STRIPE = 256;
     private static final StripedLockManager LOCK_MANAGER = new StripedLockManager(SO_LUONG_STRIPE);
@@ -25,7 +35,16 @@ public final class SeatLockManager {
         return LOCK_MANAGER.layKhoa(taoKhoa(maSuatChieu, maGhe));
     }
 
-    /** Trả về các khóa ghế đã loại trùng và sắp theo chỉ số stripe tăng dần. */
+    /**
+     * Lấy danh sách khóa tương ứng với các ghế của một suất chiếu.
+     *
+     * Các khóa trùng được loại bỏ và kết quả được sắp xếp theo chỉ số stripe tăng dần. Phương thức không chiếm khóa.
+     *
+     * @param maSuatChieu mã suất chiếu
+     * @param danhSachMaGhe danh sách mã ghế
+     * @return danh sách khóa duy nhất theo thứ tự stripe
+     * @throws NullPointerException nếu dữ liệu định danh được sử dụng là null
+     */
     public static List<ReentrantLock> layDanhSachKhoaTheoStripe(String maSuatChieu, Collection<String> danhSachMaGhe) {
         Objects.requireNonNull(danhSachMaGhe, "Danh sách mã ghế không được null!");
         List<String> danhSachKhoa = new ArrayList<>();

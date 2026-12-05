@@ -19,6 +19,11 @@ import com.ctu.datvephim.pattern.factory.NotificationTaskCreator;
  *
  * Mọi lỗi phát sinh khi tạo hoặc gửi tác vụ đều được xử lý tại đây (ghi log),
  * không ném ra ngoài, để không ảnh hưởng đến kết quả đặt/hủy vé đã thành công.
+ * 
+ * Listener sử dụng Creator phù hợp để tạo NotificationTask và chuyển tác vụ cho dịch vụ xử lý nền.
+ *
+ * Quá trình xử lý thông báo diễn ra trên Worker,
+ * nhưng việc gửi tác vụ vào hàng đợi có thể phải chờ trong giới hạn thời gian cấu hình khi hàng đợi đầy.
  */
 public class NotificationBookingListener implements BookingEventListener {
 

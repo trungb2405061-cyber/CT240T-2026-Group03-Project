@@ -4,7 +4,14 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
-/** Snapshot bất biến của toàn bộ sơ đồ ghế thuộc một suất chiếu. */
+/**
+ * Biểu diễn bản chụp bất biến của sơ đồ ghế và trạng thái đặt vé của một suất chiếu.
+ *
+ * Danh sách ghế được sao chép để không thể thay đổi cấu trúc sau khi snapshot được tạo.
+ *
+ * Trạng thái ghế chỉ phản ánh thời điểm tra cứu.
+ * Việc giữ ghế hoặc tạo vé phải được kiểm tra lại trong nghiệp vụ đặt vé dưới các khóa tương ứng.
+ */
 public record SeatAvailabilitySnapshot(String maSuatChieu, List<SeatSnapshot> danhSachGhe) {
     public SeatAvailabilitySnapshot {
         Objects.requireNonNull(maSuatChieu, "Mã suất chiếu không được null!");

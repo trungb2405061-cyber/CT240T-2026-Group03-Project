@@ -20,6 +20,13 @@ import com.ctu.datvephim.exception.InvalidRequestParameterException;
 import com.ctu.datvephim.model.Phim;
 import com.ctu.datvephim.service.MovieService;
 
+/**
+ * REST Controller cung cấp các API tra cứu phim công khai.
+ *
+ * Hỗ trợ lấy danh sách phim đang kinh doanh, tìm kiếm theo tên và xem thông tin chi tiết của một phim.
+ *
+ * Ủy nhiệm nghiệp vụ cho MovieService và chuyển đổi dữ liệu thành Response DTO trong phạm vi Read Lock của Coordinator để bảo đảm tính nhất quán khi đọc.
+ */
 @RestController
 @RequestMapping("/api/movies")
 public class MovieController {
@@ -46,8 +53,7 @@ public class MovieController {
     /**
      * API lấy danh sách phim đang kinh doanh, có hỗ trợ tìm kiếm theo tên phim.
      *
-     * Tạo Response DTO dưới Read Lock của {@link BookingOperationCoordinator}
-     * để bảo đảm dữ liệu phim và thống kê đánh giá nhất quán khi có thao tác ghi đồng thời.
+     * Tạo Response DTO dưới Read Lock của {@link BookingOperationCoordinator} để bảo đảm dữ liệu phim và thống kê đánh giá nhất quán khi có thao tác ghi đồng thời.
      *
      * @param keyword từ khóa tìm kiếm, không bắt buộc
      * @return HTTP 200 cùng danh sách phim (có thể rỗng)
