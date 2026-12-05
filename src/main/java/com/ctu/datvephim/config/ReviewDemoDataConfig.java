@@ -93,15 +93,17 @@ public class ReviewDemoDataConfig {
 
             Phim phim = new Phim(
                     DEMO_MOVIE_ID,
-                    "Hành trình ký ức",
-                    LocalDate.of(2025, 1, 1),
-                    120,
-                    "Đạo diễn demo",
+                    "Nhà Gia Tiên",
+                    LocalDate.of(2025, 2, 21),
+                    117,
+                    "Huỳnh Lập",
                     "Việt Nam",
-                    "Phim mẫu phục vụ trình diễn đánh giá.",
+                    "Mỹ Tiên, nhà sáng tạo nội dung trẻ trở về căn nhà cổ của gia tộc và bất ngờ gặp lại linh hồn anh trai Gia Minh, cùng nhau tháo gỡ bí mật và gìn giữ tình thân.",
                     DemoDataConfig.docAnhTuClasspath("static/images/movies/P-REVIEW-DEMO.jpg"),
-                    List.of(),
-                    List.of(),
+                    List.of(
+                            new TheLoai("TL10", "Gia đình", "Phim gia đình"),
+                            new TheLoai("TL11", "Hài - Tâm linh", "Phim hài tâm linh")),
+                    List.of("Huỳnh Lập", "Phương Mỹ Chi", "NSƯT Hạnh Thúy", "NSƯT Huỳnh Đông"),
                     true);
 
             movieService.themPhim(phim);
@@ -142,7 +144,7 @@ public class ReviewDemoDataConfig {
             SuatChieu suat = new SuatChieu(
                     "SC-REVIEW-DEMO",
                     batDau,
-                    batDau.plusHours(2),
+                    batDau.plusMinutes(135),
                     gia,
                     phong,
                     TrangThaiSuatChieu.DA_KET_THUC,
