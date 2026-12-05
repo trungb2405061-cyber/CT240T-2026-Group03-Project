@@ -4,8 +4,10 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F)
 ![Maven](https://img.shields.io/badge/Build-Maven-C71A36)
 [![Java CI/CD Pipeline](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/JaCoCo-Pending-lightgrey)
-![Release](https://img.shields.io/badge/Release-Pending-lightgrey)
+![Tests](https://img.shields.io/badge/Tests-899%20passed-brightgreen)
+![Line Coverage](https://img.shields.io/badge/Line%20Coverage-92.03%25-brightgreen)
+![Branch Coverage](https://img.shields.io/badge/Branch%20Coverage-76.81%25-brightgreen)
+[![Version](https://img.shields.io/badge/Version-1.0.0-blue)](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases)
 
 > **Học phần:** CT240 - Nguyên lý xây dựng phần mềm 
 >
@@ -193,7 +195,7 @@ Không cần cài Maven, Node.js, IDE hoặc hệ quản trị cơ sở dữ li�
 
 ### 7.1. Tải bản phát hành
 
-Truy cập [GitHub Releases](../../releases) và tải file JAR của phiên bản chính thức sau khi bản phát hành được công bố.
+Truy cập [GitHub Releases](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases) và tải file JAR của phiên bản chính thức sau khi bản phát hành được công bố.
 
 Tên file: **dat-ve-phim-1.0.0.jar**
 
@@ -283,13 +285,17 @@ mvn -version
 mvn clean verify
 ```
 
-Sau khi cấu hình phiên bản phát hành được tích hợp, file JAR chính thức sẽ có tên:
+Câu lệnh thực hiện biên dịch mã nguồn, chạy toàn bộ kiểm thử, đóng gói ứng dụng và kiểm tra JaCoCo Quality Gate.
+
+File Executable Fat JAR được tạo tại:
 
 ```text
 target/dat-ve-phim-1.0.0.jar
 ```
 
-Đối với các phiên bản phát triển, tên file JAR phụ thuộc vào version trong pom.xml.
+File JAR chứa backend, frontend, cấu hình và các thư viện runtime cần thiết để ứng dụng hoạt động độc lập.
+
+Không sử dụng file `.jar.original` làm sản phẩm phân phối.
 
 ### 8.4. Khởi chạy trong quá trình phát triển
 
@@ -301,6 +307,30 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=dev,review-demo"
 ```
 
 Frontend và backend được phục vụ từ cùng một địa chỉ ứng dụng, không cần khởi động frontend server riêng.
+
+### 8.5. Kiểm tra sản phẩm đóng gói
+
+Sau khi chạy `mvn clean verify`, thực hiện Smoke Test bằng Bash trên Linux hoặc Git Bash trên Windows:
+
+```bash
+bash scripts/smoke-test.sh target/dat-ve-phim-1.0.0.jar
+```
+
+Môi trường chạy script cần có Java, Bash, curl và Python 3.
+
+Smoke Test tự động:
+
+- Khởi động file JAR với profile dev.
+- Chờ ứng dụng sẵn sàng trong thời gian giới hạn.
+- Kiểm tra trang chủ và tài nguyên frontend.
+- Kiểm tra dữ liệu phim và suất chiếu mẫu.
+- Kiểm tra API yêu cầu xác thực trả HTTP 401.
+- Dừng tiến trình Java sau khi kiểm thử.
+
+Kết quả thành công được thể hiện bằng `SMOKE TEST PASSED`
+và exit code 0.
+
+Smoke Test cũng được thực thi tự động trong GitHub Actions.
 
 ## 🧪 9. Kiểm thử và bảo đảm chất lượng
 
@@ -336,32 +366,64 @@ target/site/jacoco/jacoco.xml
 
 ### 9.3. Tiêu chí chất lượng
 
-| Chỉ số | Yêu cầu / Mục tiêu |
+| **Chỉ số** | **Yêu cầu** |
 | --- | --- |
-| Kiểm thử bắt buộc | 100% thành công |
-| Failures | 0 |
-| Errors | 0 |
-| Line Coverage | Tối thiểu 85% |
-| Branch Coverage | Mục tiêu 80% |
+| **Kiểm thử bắt buộc** | 100% thành công |
+| **Failures** | 0 |
+| **Errors** | 0 |
+| **Skipped** | Không bỏ qua kiểm thử bắt buộc |
+| **Line Coverage** | Tối thiểu 85% |
+| **Branch Coverage** | Tối thiểu 75% |
+| **Branch Coverage nâng cao** | Mục tiêu 80% |
+| **Smoke Test** | Pass |
 
-### 9.4. Kết quả kiểm thử phiên bản chính thức
+JaCoCo Quality Gate được cấu hình trong pom.xml và thực thi tại giai đoạn verify của Maven.
+
+Quá trình build không đạt yêu cầu nếu kiểm thử thất bại hoặc độ bao phủ thấp hơn ngưỡng bắt buộc.
+
+Sử dụng `mvn clean verify` để kiểm tra đầy đủ các điều kiện chất lượng và đóng gói sản phẩm.
+
+### 9.4. Kết quả kiểm thử phiên bản nghiệm thu
+
+Kết quả được ghi nhận từ quá trình kiểm thử trên bản clone sạch
+của phiên bản 1.0.0 ngày 05/12/2026.
 
 | **Chỉ số** | **Kết quả nghiệm thu** |
 | --- | --- |
-| **Commit đã kiểm thử** | Chưa nghiệm thu |
-| **Tests run** | Chưa nghiệm thu |
-| **Failures / Errors / Skipped** | Chưa nghiệm thu |
-| **Line Coverage** | Chưa nghiệm thu |
-| **Branch Coverage** | Chưa nghiệm thu |
-| **Smoke Test** | Chưa nghiệm thu |
+| Commit đã kiểm thử | `7cc31ae8d8725ede9510a4be5a8a0b4211dcd689` |
+| Maven Verify | BUILD SUCCESS |
+| Tests run | 899 |
+| Passed | 899 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Tỷ lệ kiểm thử thành công | 100% |
+| Line Coverage | 92.03% |
+| Branch Coverage | 76.81% |
+| Instruction Coverage | 90.85% |
+| Method Coverage | 92.77% |
+| Class Coverage | 100% |
+| JaCoCo Quality Gate | Pass |
+| Executable Fat JAR | Đóng gói thành công |
+| Smoke Test | Pass |
+| Thời gian Maven Verify | 1 phút 12 giây |
 
-Kết quả chính thức được cập nhật sau khi phiên bản tích hợp hoàn thành kiểm thử và đạt các điều kiện phát hành.
+Line Coverage và Branch Coverage đều đạt ngưỡng chất lượng
+được cấu hình trong Maven Project.
 
-Chi tiết các trường hợp kiểm thử được lưu tại [Bảng Test Cases](docs/testing/CT240T-Group03-TestCases.xlsx).
+Các số liệu trên phản ánh commit đã được kiểm thử.
+Phiên bản phát hành được xác nhận lại thông qua GitHub Actions.
+
+Chi tiết kết quả:
+
+- [Bảng Test Cases](docs/testing/CT240T-Group03-TestCases.xlsx)
+- [Tổng hợp kiểm thử](docs/testing/test-summary.md)
+- [Kết quả nghiệm thu](docs/release/validation.md)
+- [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions)
 
 ## 🔄 10. Quy trình CI/CD
 
-Quy trình CI/CD được thiết kế sử dụng GitHub Actions để tự động hóa các bước:
+Quy trình CI/CD sử dụng GitHub Actions để tự động hóa quá trình biên dịch, kiểm thử, kiểm soát chất lượng và đóng gói sản phẩm.
 
 1. Checkout mã nguồn.
 2. Thiết lập môi trường Java và Maven.
@@ -383,18 +445,51 @@ flowchart LR
     H --> I["Review / Release"]
 ```
 
-Workflow và kết quả CI chính thức sẽ được cập nhật sau khi hoàn thành tích hợp.
+### Sự kiện kích hoạt
 
-Theo dõi tại [GitHub Actions](../../actions).
+| **Sự kiện** | **Mục đích** |
+| --- | --- |
+| **Push lên main** | Kiểm tra mã nguồn đã tích hợp |
+| **Pull Request vào main** | Kiểm tra trước khi merge |
+| Push tag v* | Kiểm tra phiên bản phát hành |
+| **Workflow Dispatch** | Cho phép chạy thủ công |
+
+### Build Artifacts
+
+| **Artifact** | **Nội dung** |
+| --- | --- |
+| runnable-application-jar | Executable Fat JAR |
+| test-reports | Báo cáo Maven Surefire |
+| jacoco-coverage-report | Báo cáo JaCoCo HTML/XML |
+| runtime-smoke-test-report | Kết quả Smoke Test và SHA-256 của JAR |
+
+Workflow sử dụng JDK 17 trên môi trường Ubuntu của GitHub
+Actions, thực hiện Maven Verify và gọi script Smoke Test.
+
+File JAR được upload khi toàn bộ các bước bắt buộc thành công.
+
+Theo dõi tại [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions).
 
 ## 📁 11. Cấu trúc dự án
 
 ```text
 CT240T-2026-Group03-Project/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── docs/
 │   ├── architecture/
+│   │   ├── overview.md
+│   │   └── DatVePhim_ClassDiagram.mdj
 │   ├── api/
-│   └── testing/
+│   │   └── rest-api.md
+│   ├── testing/
+│   │   ├── CT240T-Group03-TestCases.xlsx
+│   │   └── test-summary.md
+│   └── release/
+│       └── validation.md
+├── scripts/
+│   └── smoke-test.sh
 ├── src/
 │   ├── main/
 │   │   ├── java/com/ctu/datvephim/
@@ -409,6 +504,7 @@ CT240T-2026-Group03-Project/
 │   │   │   ├── security/
 │   │   │   ├── service/
 │   │   │   ├── util/
+│   │   │   ├── Main.java
 │   │   │   └── DatVePhimApplication.java
 │   │   └── resources/
 │   │       ├── application.properties
@@ -420,7 +516,6 @@ CT240T-2026-Group03-Project/
 │   │           └── index.html
 │   └── test/
 │       └── java/com/ctu/datvephim/
-├── DatVePhim_ClassDiagram.mdj
 ├── .gitignore
 ├── pom.xml
 └── README.md
@@ -431,10 +526,11 @@ CT240T-2026-Group03-Project/
 | **Tài liệu** | **Đường dẫn** |
 | --- | --- |
 | **Kiến trúc hệ thống** | [Architecture Overview](docs/architecture/overview.md) |
-| **Sơ đồ lớp UML** | [StarUML Class Diagram](DatVePhim_ClassDiagram.mdj) |
+| **Sơ đồ lớp UML** | [StarUML Class Diagram](docs/architecture/DatVePhim_ClassDiagram.mdj) |
 | **Đặc tả REST API** | [REST API Documentation](docs/api/rest-api.md) |
 | **Đặc tả kiểm thử** | [Test Cases](docs/testing/CT240T-Group03-TestCases.xlsx) |
 | **Tổng hợp kiểm thử** | [Test Summary](docs/testing/test-summary.md) |
+| **Kết quả nghiệm thu** | [Release Validation](docs/release/validation.md) |
 
 ### Sinh tài liệu JavaDoc
 
@@ -454,23 +550,21 @@ JavaDoc cung cấp thông tin về các lớp, Interface, phương thức, tham 
 
 ## 👥 13. Thành viên và đóng góp
 
-| STT | MSSV | Họ và tên | Vai trò Scrum | Nhiệm vụ tiêu biểu | Đóng góp |
+| **STT** | **MSSV** | **Họ và tên** | **Vai trò Scrum** | **Nhiệm vụ tiêu biểu** | **Mức độ hoàn thành** |
 | --- | --- | --- | --- | --- | --- |
 | 1 | B2405061 | Trần Huỳnh Đức Trung | Product Owner | Repository, xác thực, quản lý phiên, giao diện chung, đánh giá phim, kiểm thử tích hợp và tài liệu | 100% |
 | 2 | B2405059 | Nguyễn Thị Thuỳ Trang | Scrum Master | Mô hình nghiệp vụ, đặt vé, quản lý phòng và suất chiếu, sơ đồ lớp, xử lý đồng thời | 100% |
 | 3 | B2405043 | Nguyễn Minh Luân | Development Team | Quản lý phim, API tài khoản, quản lý đơn, thông báo nền, ảnh bìa phim và kiểm thử hồi quy | 100% |
 
-Tỷ lệ đóng góp được xác nhận dựa trên toàn bộ quá trình thực hiện dự án và kết quả bàn giao của từng thành viên.
-
 ### Pull Requests đã merge tiêu biểu
 
 | Thành viên | Nội dung | Pull Requests |
 | --- | --- | --- |
-| Trần Huỳnh Đức Trung | API Catalog, hợp đồng lỗi đặt vé, frontend, đánh giá phim, bảo mật | [#127](../../pull/127), [#128](../../pull/128), [#134](../../pull/134), [#138](../../pull/138), [#141](../../pull/141), [#142](../../pull/142) |
-| Nguyễn Thị Thuỳ Trang | Tra cứu phim, API đặt vé, chọn ghế, quản lý phòng và lịch, đồng thời, UML | [#125](../../pull/125), [#130](../../pull/130), [#135](../../pull/135), [#139](../../pull/139), [#163](../../pull/163), [#167](../../pull/167) |
-| Nguyễn Minh Luân | Xác thực API, quản lý đơn, phim, Worker, hồi quy, poster | [#129](../../pull/129), [#136](../../pull/136), [#137](../../pull/137), [#140](../../pull/140), [#162](../../pull/162), [#164](../../pull/164), [#165](../../pull/165), [#166](../../pull/166) |
+| Trần Huỳnh Đức Trung | API Catalog, hợp đồng lỗi đặt vé, frontend, đánh giá phim, bảo mật và tài liệu kỹ thuật | [#127](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/127), [#128](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/128), [#134](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/134), [#138](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/138), [#141](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/141), [#142](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/142), [#170](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/170) |
+| Nguyễn Thị Thuỳ Trang | Tra cứu phim, API đặt vé, chọn ghế, quản lý phòng và lịch, đồng thời, UML và kiểm thử sản phẩm đóng gói | [#125](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/125), [#130](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/130), [#135](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/135), [#139](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/139), [#163](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/163), [#167](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/167), [#169](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/169) |
+| Nguyễn Minh Luân | Xác thực API, quản lý đơn, phim, Worker, hồi quy, poster, đóng gói và CI/CD | [#129](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/129), [#136](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/136), [#137](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/137), [#140](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/140), [#162](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/162), [#164](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/164), [#165](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/165), [#166](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/166), [#168](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pull/168) |
 
-[Xem toàn bộ Pull Requests đã merge](../../pulls?q=is%3Apr+is%3Amerged)
+[Xem toàn bộ Pull Requests đã merge](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pulls?q=is%3Apr+is%3Amerged)
 
 ## 🌿 14. Quy trình quản lý mã nguồn
 
@@ -500,15 +594,19 @@ build(scope): mo ta cau hinh build
 ci(scope): mo ta tu dong hoa
 ```
 
-## 📦 15. Phiên bản phát hành
+## 📦 15. Phiên bản sản phẩm
 
-Phiên bản chính thức dự kiến: **v1.0.0**.
+- Maven Version: 1.0.0
+- Git Tag phát hành: v1.0.0
+- Tên sản phẩm: Hệ thống đặt vé xem phim
+- Artifact: dat-ve-phim-1.0.0.jar
 
-Sản phẩm được phát hành thông qua GitHub Releases sau khi hoàn thành kiểm thử nghiệm thu và xác nhận chất lượng.
+Các bản phát hành chính thức và hướng dẫn sử dụng được
+cung cấp thông qua GitHub Releases.
 
-- [GitHub Releases](../../releases)
-- [GitHub Actions](../../actions)
-- [Pull Requests](../../pulls)
+- [GitHub Releases](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/releases)
+- [GitHub Actions](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/actions)
+- [Pull Requests](https://github.com/trungb2405061-cyber/CT240T-2026-Group03-Project/pulls)
 
 ## ⚠️ 16. Giới hạn hệ thống
 
