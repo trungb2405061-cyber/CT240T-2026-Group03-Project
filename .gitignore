@@ -20,6 +20,7 @@ target/
 .project
 .classpath
 .settings/
+/bin/
 
 # ==========================================
 # IntelliJ IDEA
@@ -44,6 +45,11 @@ out/
 *.swo
 
 # ==========================================
+# Microsoft Office - Temporary files
+# ==========================================
+~$*
+
+# ==========================================
 # Operating system files
 # ==========================================
 .DS_Store
@@ -57,4 +63,3 @@ Desktop.ini
 .env.*
 !.env.example
 local.properties
-/bin/

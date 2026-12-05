@@ -58,7 +58,7 @@ public class CoreConfig {
         return new InMemoryRepository<>();
     }
 
-    // Bean Repository đánh giá phim (Bước V)
+    // Bean Repository lưu trữ đánh giá phim
     @Bean
     public IGenericRepository<DanhGiaPhim, String> danhGiaRepository() {
         return new InMemoryRepository<>();
@@ -78,7 +78,7 @@ public class CoreConfig {
                 bookingOperationCoordinator);
     }
 
-    // Bean PhongChieuService (Bước V - dùng chung phongChieuRepository, suatChieuRepository, veRepository)
+    // Bean xử lý nghiệp vụ quản lý phòng chiếu
     @Bean
     public PhongChieuService phongChieuService(
             @Qualifier("phongChieuRepository")
@@ -111,7 +111,7 @@ public class CoreConfig {
                 phimRepository);
     }
 
-    // Bean DanhGiaService (Bước V - dùng chung danhGiaRepository, phimRepository, veRepository)
+    // Bean xử lý đánh giá và thống kê phim
     @Bean
     public DanhGiaService danhGiaService(
             @Qualifier("danhGiaRepository")

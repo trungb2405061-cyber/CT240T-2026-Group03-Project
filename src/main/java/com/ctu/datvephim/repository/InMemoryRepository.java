@@ -12,18 +12,23 @@ import com.ctu.datvephim.exception.DuplicateKeyException;
 import com.ctu.datvephim.exception.EntityNotFoundException;
 
 /**
- * Triển khai IGenericRepository để lưu trữ và quản lý đối tượng trong bộ nhớ.
+ * Triển khai {@link IGenericRepository} để lưu trữ đối tượng trong bộ nhớ thông qua {@link ConcurrentHashMap}.
  *
- * Lớp sử dụng ConcurrentHashMap để lưu trữ dữ liệu theo cặp mã định danh và đối tượng tương ứng. 
- * Các thao tác trên cấu trúc dữ liệu được hỗ trợ đồng thời từ nhiều luồng.
+ * Các thao tác lưu, cập nhật và xóa trên từng mã định danh sử dụng các phương thức đồng thời của ConcurrentHashMap.
  *
- * Các mã định danh và đối tượng được lưu không được phép null.
- * Thứ tự của các đối tượng trong danh sách kết quả không được đảm bảo.
+ * Các quy tắc lưu trữ:
+ * - Không chấp nhận mã định danh hoặc đối tượng null.
+ * - Không bảo đảm thứ tự duyệt các đối tượng.
+ * - Lưu tham chiếu đối tượng, không tự động sao chép sâu.
+ * - Dữ liệu không được lưu bền vững khi ứng dụng dừng.
  *
- * Lưu ý: Tính an toàn luồng của cấu trúc dữ liệu không đồng nghĩa với việc một chuỗi gồm nhiều thao tác Repository được thực hiện như một giao dịch nguyên tử.
+ * Các truy vấn nhiều phần tử không tạo ra snapshot nguyên tử của toàn bộ Repository khi có thao tác ghi đồng thời.
+ * Tính an toàn luồng của Collection không bảo đảm tính nguyên tử cho một nghiệp vụ gồm nhiều thao tác lưu trữ.
+ *
+ * Tầng Service chịu trách nhiệm phối hợp khóa, kiểm tra ràng buộc, snapshot và rollback cho các nghiệp vụ phức tạp.
  *
  * @param <T> kiểu đối tượng được lưu trữ
- * @param <ID> kiểu dữ liệu của mã định danh đối tượng
+ * @param <ID> kiểu mã định danh
  */
 public class InMemoryRepository<T, ID> implements IGenericRepository<T, ID> {
 	// Nơi lưu trữ dữ liệu trong bộ nhớ
@@ -88,6 +93,9 @@ public class InMemoryRepository<T, ID> implements IGenericRepository<T, ID> {
 	
 	/**
 	 * {@inheritDoc}
+	 *
+	 * Trả về một ArrayList mới chứa các tham chiếu đối tượng.
+	 * Việc thay đổi cấu trúc danh sách không làm thay đổi Repository, nhưng các đối tượng trong danh sách vẫn có thể thay đổi.
 	 */
 	@Override
 	public List<T> findAll() {
@@ -114,6 +122,8 @@ public class InMemoryRepository<T, ID> implements IGenericRepository<T, ID> {
 	
 	/**
 	 * {@inheritDoc}
+	 *
+	 * Sử dụng mappingCount của ConcurrentHashMap. Kết quả có thể là giá trị ước lượng nếu có cập nhật đồng thời.
 	 */
 	@Override
 	public long count() {
@@ -122,6 +132,10 @@ public class InMemoryRepository<T, ID> implements IGenericRepository<T, ID> {
 	
 	/**
 	 * {@inheritDoc}
+	 *
+	 * Danh sách kết quả không cho phép thêm, xóa hoặc thay thế phần tử. Các đối tượng trong danh sách không được sao chép sâu.
+	 *
+	 * Điều kiện lọc được áp dụng trên các giá trị quan sát được trong quá trình duyệt ConcurrentHashMap.
 	 */
 	@Override
 	public List<T> findAllBy(Predicate<? super T> dieuKien) {

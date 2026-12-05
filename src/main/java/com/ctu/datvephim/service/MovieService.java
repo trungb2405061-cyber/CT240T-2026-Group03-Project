@@ -75,7 +75,10 @@ public class MovieService {
      * Hậu điều kiện:
      * - Nếu thành công, phim được lưu vào Repository theo mã phim.
      * - Nếu mã phim đã tồn tại, dữ liệu không được thêm lần nữa.
-     *
+     * 
+     * Dữ liệu ảnh bìa được kiểm tra trước khi lưu phim.
+	 * Ảnh bìa là dữ liệu tùy chọn nhưng phải đáp ứng các quy định về định dạng và kích thước nếu được cung cấp.
+	 *
      * @param phim đối tượng phim cần thêm
      * @throws ValidationException nếu đối tượng phim là null
      * @throws IllegalArgumentException nếu mã phim không hợp lệ
@@ -216,19 +219,24 @@ public class MovieService {
 	}
 
 	/**
-	 * 7. Cập nhật thông tin quản lý của phim.
+	 * 7. Cập nhật thông tin quản lý của một phim đã tồn tại.
 	 *
-	 * Không cho phép thay đổi thời lượng nếu phim có
-	 * suất chiếu sắp diễn ra trong tương lai hoặc đang diễn ra.
+	 * Kiểm tra thông tin và dữ liệu ảnh bìa trước khi cập nhật.
+	 * Thao tác thay đổi phim được thực hiện trong phạm vi Write Lock của Coordinator.
 	 *
-	 * Giữ nguyên mã phim, xếp hạng, số lượng đánh giá
-	 * và trạng thái kinh doanh.
+	 * Không cho phép thay đổi thời lượng nếu phim còn suất chiếu sắp diễn ra hoặc đang diễn ra cần được bảo vệ.
+	 *
+	 * Giữ nguyên mã phim, trạng thái kinh doanh và thống kê đánh giá. 
+	 * Cập nhật trực tiếp đối tượng phim hiện hành để bảo toàn các tham chiếu nghiệp vụ đang sử dụng.
+	 *
+	 * Nếu không cung cấp ảnh mới, giữ lại ảnh hiện tại.
+	 * Nếu cung cấp ảnh hợp lệ, thay thế bằng dữ liệu ảnh mới.
 	 *
 	 * @param phim đối tượng chứa thông tin cập nhật
-	 * @throws ValidationException nếu thông tin phim null
-	 * @throws EntityNotFoundException nếu không tìm thấy phim
-	 * @throws IllegalStateException nếu thay đổi thời lượng
-	 *         khi phim còn suất chiếu cần bảo vệ
+	 * @throws ValidationException nếu thông tin hoặc ảnh bìa không hợp lệ
+	 * @throws EntityNotFoundException nếu phim không tồn tại
+	 * @throws IllegalArgumentException nếu mã phim không hợp lệ
+	 * @throws IllegalStateException nếu thay đổi thời lượng vi phạm ràng buộc suất chiếu
 	 */
 	public void capNhatPhim(Phim phim)
 	        throws ValidationException, EntityNotFoundException {
@@ -296,8 +304,7 @@ public class MovieService {
 
 	
 	/**
-	 * 8. Ngừng kinh doanh phim khi không còn suất chiếu
-	 * sắp diễn ra trong tương lai hoặc đang diễn ra.
+	 * 8. Ngừng kinh doanh phim khi không còn suất chiếu sắp diễn ra trong tương lai hoặc đang diễn ra.
 	 *
 	 * Tiền điều kiện:
 	 * - Mã phim hợp lệ.

@@ -202,13 +202,31 @@ public class AuthService {
     }
 
     /**
-     * Kết quả xác thực gắn với phiên bản thông tin đã được kiểm tra.
-     * Không chứa mật khẩu hoặc password hash.
+     * Kết quả xác thực gắn với email và phiên bản xác thực đã được kiểm tra.
+     *
+     * Không lưu riêng mật khẩu hoặc giá trị băm mật khẩu.
+     * Thành phần nguoiDung vẫn là tham chiếu đến Model tài khoản, vì vậy đây không phải DTO dành để trả trực tiếp cho client.
+	 * @param nguoiDung đối tượng tài khoản đã được xác thực
+	 * @param email email tại thời điểm xác thực
+	 * @param phienBanXacThuc phiên bản xác thực đã được kiểm tra
      */
     public record KetQuaXacThuc(NguoiDung nguoiDung, String email, long phienBanXacThuc) {}
 
     /**
-     * Xác thực đăng nhập và ghi nhận phiên bản đã được xác minh.
+     * Xác thực thông tin đăng nhập và ghi nhận phiên bản thông tin xác thực đã được kiểm tra.
+     *
+     * Thông tin cần thiết được đọc dưới Monitor Lock của tài khoản. Quá trình kiểm tra mật khẩu bằng PBKDF2 được thực hiện ngoài vùng khóa.
+     *
+     * Trước khi trả kết quả, dịch vụ kiểm tra lại trạng thái, email và phiên bản xác thực để phát hiện thay đổi đồng thời.
+     *
+     * Kết quả xác thực chưa phải là token đăng nhập.
+     * Tầng quản lý phiên phải kiểm tra lại kết quả trước khi cấp token.
+     *
+     * @param email địa chỉ email đăng nhập
+     * @param matKhau mật khẩu cần xác thực
+     * @return kết quả xác thực gắn với phiên bản đã kiểm tra
+     * @throws ValidationException nếu dữ liệu xác thực không hợp lệ
+     * @throws AuthenticationException nếu xác thực thất bại hoặc thông tin đã thay đổi
      */
     public KetQuaXacThuc xacThucDangNhap(String email, String matKhau)
             throws ValidationException, AuthenticationException {
@@ -292,7 +310,20 @@ public class AuthService {
     }
 
     /**
-     * Đổi mật khẩu theo mã bất biến của tài khoản đã đăng nhập.
+     * Thay đổi mật khẩu thông qua mã định danh bất biến của tài khoản.
+     *
+     * Xác thực mật khẩu hiện tại, kiểm tra mật khẩu mới và thực hiện băm mật khẩu ngoài vùng khóa khi phù hợp.
+     * Trạng thái và phiên bản xác thực được kiểm tra lại trước khi cập nhật.
+     *
+     * Khi thay đổi thành công, phiên bản xác thực của tài khoản thay đổi và các token thuộc phiên bản cũ không còn hợp lệ.
+     *
+     * @param maTaiKhoan mã tài khoản cần đổi mật khẩu
+     * @param matKhauCu mật khẩu hiện tại
+     * @param matKhauMoi mật khẩu mới
+     * @throws IllegalArgumentException nếu mã tài khoản không hợp lệ
+     * @throws ValidationException nếu dữ liệu mật khẩu không hợp lệ
+     * @throws AuthenticationException nếu xác thực thất bại hoặc thông tin đã thay đổi
+     * @throws EntityNotFoundException nếu tài khoản không tồn tại
      */
     public void doiMatKhauTheoMa(String maTaiKhoan, String matKhauCu, String matKhauMoi)
             throws ValidationException, AuthenticationException, EntityNotFoundException {
@@ -372,7 +403,25 @@ public class AuthService {
     }
 
     /**
-     * Cập nhật hồ sơ và trả về snapshot tại thời điểm hoàn thành nghiệp vụ.
+     * Cập nhật hồ sơ tài khoản và trả về bản chụp của kết quả.
+     *
+     * Kiểm tra dữ liệu và tính duy nhất của email trong phạm vi đồng bộ của AuthService. 
+     * Các thông tin hồ sơ được cập nhật và chụp snapshot dưới Monitor Lock của tài khoản.
+     *
+     * Nếu cập nhật phát sinh lỗi, dịch vụ cố gắng khôi phục thông tin hồ sơ trước khi cập nhật.
+     *
+     * @param maTaiKhoan mã tài khoản cần cập nhật
+     * @param hoTen họ tên mới
+     * @param email địa chỉ email mới
+     * @param soDienThoai số điện thoại
+     * @param ngaySinh ngày sinh
+     * @param diaChi địa chỉ
+     * @param gioiTinh giới tính
+     * @return snapshot của hồ sơ sau khi cập nhật thành công
+     * @throws IllegalArgumentException nếu dữ liệu bắt buộc không hợp lệ
+     * @throws EntityNotFoundException nếu tài khoản không tồn tại
+     * @throws DuplicateKeyException nếu email đã được tài khoản khác sử dụng
+     * @throws ValidationException nếu thông tin hồ sơ không hợp lệ
      */
     public AccountSnapshot capNhatThongTinCaNhanSnapshot(String maTaiKhoan, String hoTen, String email,
             String soDienThoai, LocalDate ngaySinh, String diaChi, String gioiTinh)
